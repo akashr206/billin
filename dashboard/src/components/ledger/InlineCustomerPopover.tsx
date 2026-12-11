@@ -1,0 +1,191 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import type { CustomerMonthRow } from "@/lib/ledger-math.mjs";
+
+interface InlineCustomerModalProps {
+  customer: CustomerMonthRow | null;
+  sendAfterSave: boolean;
+  onClose: () => void;
+  onSaveCustomer: (
+    customerId: string,
+    updates: { name: string; phone: string | null },
+    andSend: boolean
+  ) => Promise<void>;
+}
+
+export function InlineCustomerModal({
+  customer,
+  sendAfterSave,
+  onClose,
+  onSaveCustomer,
+}: InlineCustomerModalProps) {
+  if (!customer) return null;
+
+  return (
+    <InlineCustomerForm
+      key={`${customer.customerId}-${sendAfterSave ? "send" : "edit"}`}
+      customer={customer}
+      sendAfterSave={sendAfterSave}
+      onClose={onClose}
+      onSaveCustomer={onSaveCustomer}
+    />
+  );
+}
+
+function InlineCustomerForm({
+  customer,
+  sendAfterSave,
+  onClose,
+  onSaveCustomer,
+}: {
+  customer: CustomerMonthRow;
+  sendAfterSave: boolean;
+  onClose: () => void;
+  onSaveCustomer: (
+    customerId: string,
+    updates: { name: string; phone: string | null },
+    andSend: boolean
+  ) => Promise<void>;
+}) {
+  const [name, setName] = useState(customer.name);
+  const [phone, setPhone] = useState(customer.phone ?? "");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      setError("Customer name is required.");
+      return;
+    }
+
+    const trimmedPhone = phone.trim();
+    if (sendAfterSave && trimmedPhone.replace(/\D+/g, "").length < 7) {
+      setError("Enter a valid WhatsApp phone number (7 to 15 digits).");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await onSaveCustomer(
+        customer.customerId,
+        {
+          name: trimmedName,
+          phone: trimmedPhone || null,
+        },
+        sendAfterSave
+      );
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to save customer."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/35 p-0 sm:p-4 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="inline-edit-customer-title"
+    >
+      <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-xl border border-zinc-200 bg-white p-5 sm:p-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-6 shadow-xl">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2
+              id="inline-edit-customer-title"
+              className="text-lg font-semibold text-zinc-900"
+            >
+              {sendAfterSave ? "Add WhatsApp Number" : "Edit Customer"}
+            </h2>
+            <p className="mt-0.5 text-sm text-zinc-500">
+              {sendAfterSave
+                ? `Save ${customer.name}'s phone number to prepare their bill.`
+                : "Update customer name and WhatsApp number."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-md px-2.5 py-1 text-xs font-medium text-zinc-500 hover:bg-zinc-100"
+          >
+            Esc
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div>
+            <label
+              htmlFor="inline-customer-name"
+              className="block text-sm font-medium text-zinc-800"
+            >
+              Customer Name *
+            </label>
+            <input
+              id="inline-customer-name"
+              type="text"
+              required
+              autoFocus={!sendAfterSave}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="inline-customer-phone"
+              className="block text-sm font-medium text-zinc-800"
+            >
+              WhatsApp Phone {sendAfterSave ? "*" : "(optional)"}
+            </label>
+            <input
+              id="inline-customer-phone"
+              type="tel"
+              autoFocus={sendAfterSave}
+              required={sendAfterSave}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+91 98765 43210"
+              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            />
+          </div>
+
+          {error && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
+            >
+              {submitting
+                ? "Saving…"
+                : sendAfterSave
+                ? "Save & Open WhatsApp"
+                : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
