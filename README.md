@@ -23,10 +23,14 @@ cd dashboard
 npm install
 ```
 
-Create `dashboard/.env.local`:
+Create `dashboard/.env.local` (or `dashboard/.env`):
 
 ```env
 DATABASE_URL=postgresql://user:password@host/dbname?sslmode=require
+AUTH_ID=your-login-id
+AUTH_PASSWORD=your-strong-password
+# Optional: custom cookie signing secret (derived from AUTH_ID/AUTH_PASSWORD if omitted)
+AUTH_SECRET=
 # Optional: default Chrome extension ID for desktop WhatsApp drafting
 NEXT_PUBLIC_EXTENSION_ID=
 # Optional: custom directory for CLI backups (defaults to dashboard/backups)

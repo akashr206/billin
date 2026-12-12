@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
   MIN_LEDGER_MONTH,
   MIN_LEDGER_YEAR,
@@ -86,6 +87,7 @@ function setLruCachedMonth(
 }
 
 export function useLedgerSheet() {
+  const router = useRouter();
   const clientInitKey = useSyncExternalStore(
     subscribeNoop,
     getClientInitKey,
@@ -220,6 +222,11 @@ export function useLedgerSheet() {
         signal: controller.signal,
       })
         .then(async (response) => {
+          if (response.status === 401) {
+            router.replace("/login");
+            router.refresh();
+            return;
+          }
           const data = (await response.json()) as LedgerApiResponse;
           if (!response.ok) {
             setLoadedState({
@@ -277,7 +284,7 @@ export function useLedgerSheet() {
       window.clearTimeout(timerId);
       controller.abort();
     };
-  }, [period, requestKey, reloadToken]);
+  }, [period, requestKey, reloadToken, router]);
 
   const year = period?.year ?? MIN_LEDGER_YEAR;
   const month = period?.month ?? MIN_LEDGER_MONTH;

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { formatDayHeader, getMonthTitle } from "@/lib/ledger-math.mjs";
+import { signOutClient } from "@/lib/auth-client";
 import { useWhatsAppConfig } from "@/lib/whatsapp-client";
 import { CustomSelect } from "@/components/ui/CustomSelect";
 import type { LedgerPeriod } from "./types";
@@ -460,6 +462,7 @@ function BackupMenuActions({
   onExportCsv: () => void;
   onOpenRestore: () => void;
 }) {
+  const router = useRouter();
   return (
     <>
       <button
@@ -511,6 +514,21 @@ function BackupMenuActions({
       <div className="mt-1 border-t border-zinc-200 px-3 py-1.5 text-xs text-zinc-500">
         Last backup:{" "}
         {lastBackupAt ? new Date(lastBackupAt).toLocaleString() : "Never"}
+      </div>
+      <div className="mt-1 border-t border-zinc-200 pt-1">
+        <button
+          type="button"
+          onClick={async () => {
+            onClose();
+            await signOutClient();
+            router.replace("/login");
+            router.refresh();
+          }}
+          className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm font-medium text-red-700 hover:bg-red-50"
+        >
+          <span>Sign out</span>
+          <span className="text-xs text-red-400">↗</span>
+        </button>
       </div>
     </>
   );

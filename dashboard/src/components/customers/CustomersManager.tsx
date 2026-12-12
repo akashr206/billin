@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -10,7 +11,9 @@ import {
   Table,
   Archive,
   ArrowCounterClockwise,
+  SignOut,
 } from "@phosphor-icons/react";
+import { signOutClient } from "@/lib/auth-client";
 import { formatIsoDate, formatMoneyDisplay } from "@/lib/ledger-math.mjs";
 import { SlidingTabs } from "@/components/ui/SlidingTabs";
 import { BulkAddCustomersModal } from "./BulkAddCustomersModal";
@@ -34,6 +37,13 @@ function getLocalTodayIso(): string {
   return formatIsoDate(now.getFullYear(), now.getMonth() + 1, now.getDate());
 }
 
+class UnauthorizedError extends Error {
+  constructor() {
+    super("Session expired.");
+    this.name = "UnauthorizedError";
+  }
+}
+
 async function fetchDashboardAndCustomers(): Promise<{
   customers: CustomerSummary[];
   summary: DashboardSummary | null;
@@ -43,6 +53,10 @@ async function fetchDashboardAndCustomers(): Promise<{
     fetch("/api/customers?includeArchived=true", { cache: "no-store" }),
     fetch(`/api/dashboard/summary?date=${todayIso}`, { cache: "no-store" }),
   ]);
+
+  if (customersRes.status === 401 || summaryRes.status === 401) {
+    throw new UnauthorizedError();
+  }
 
   const customersPayload = (await customersRes.json()) as {
     error?: string;
@@ -64,6 +78,7 @@ async function fetchDashboardAndCustomers(): Promise<{
 }
 
 export function CustomersManager() {
+  const router = useRouter();
   const [customers, setCustomers] = useState<CustomerSummary[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -85,13 +100,18 @@ export function CustomersManager() {
       setCustomers(data.customers);
       setSummary(data.summary);
     } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        router.replace("/login");
+        router.refresh();
+        return;
+      }
       setError(
         err instanceof Error ? err.message : "Failed to load dashboard data."
       );
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     let cancelled = false;
@@ -104,13 +124,17 @@ export function CustomersManager() {
         }
       })
       .catch((err) => {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Failed to load dashboard data."
-          );
+        if (cancelled) return;
+        if (err instanceof UnauthorizedError) {
+          router.replace("/login");
+          router.refresh();
+          return;
         }
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Failed to load dashboard data."
+        );
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -118,7 +142,7 @@ export function CustomersManager() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [router]);
 
   const existingActiveNames = useMemo(
     () => customers.filter((c) => c.isActive).map((c) => c.name),
@@ -195,14 +219,30 @@ export function CustomersManager() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowAddForm(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 sm:px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50"
-          >
-            <Plus size={16} weight="bold" aria-hidden="true" />
-            <span>Add Customer</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                await signOutClient();
+                router.replace("/login");
+                router.refresh();
+              }}
+              aria-label="Sign out"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40"
+            >
+              <SignOut size={16} weight="regular" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign out</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAddForm(true)}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 sm:px-4 py-2 text-sm font-medium text-white transition hover:bg-emerald-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/50"
+            >
+              <Plus size={16} weight="bold" aria-hidden="true" />
+              <span>Add Customer</span>
+            </button>
+          </div>
         </div>
       </header>
 
