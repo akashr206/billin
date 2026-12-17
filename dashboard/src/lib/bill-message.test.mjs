@@ -42,7 +42,7 @@ test("formatWhatsAppBillMessage formats clean 3-line message without header or r
     todayPaid: 0,
     totalBalance: 1700,
   });
-  assert.equal(msg, "Balance: 1,200\nAmount: 500\nTotal: 1,700");
+  assert.equal(msg, "Amount: 500\nBalance: 1,200\nTotal: 1,700");
 
   const withPaid = formatWhatsAppBillMessage({
     prevBalance: 1200,
@@ -52,7 +52,7 @@ test("formatWhatsAppBillMessage formats clean 3-line message without header or r
   });
   assert.equal(
     withPaid,
-    "Balance: 1,200\nAmount: 500\nPaid: 200\nTotal: 1,500"
+    "Amount: 500\nBalance: 1,200\nPaid: 200\nTotal: 1,500"
   );
 });
 
@@ -62,9 +62,9 @@ test("normalizePhoneForWaMe and buildWaMeUrl handle local 10-digit and E.164 num
   assert.equal(normalizePhoneForWaMe("+1 (415) 555-0199", "91"), "14155550199");
   assert.throws(() => normalizePhoneForWaMe("12345"), /valid phone number/i);
 
-  const url = buildWaMeUrl("9876543210", "Balance: 1,200\nAmount: 500\nTotal: 1,700");
+  const url = buildWaMeUrl("9876543210", "Amount: 500\nBalance: 1,200\nTotal: 1,700");
   assert.equal(
     url,
-    "https://wa.me/919876543210?text=Balance%3A%201%2C200%0AAmount%3A%20500%0ATotal%3A%201%2C700"
+    "https://wa.me/919876543210?text=Amount%3A%20500%0ABalance%3A%201%2C200%0ATotal%3A%201%2C700"
   );
 });

@@ -32,8 +32,8 @@ export function formatWhatsAppBillMessage({
   totalBalance,
 }) {
   const lines = [
-    `Balance: ${formatMoneyDisplay(prevBalance)}`,
     `Amount: ${formatMoneyDisplay(todayAmount)}`,
+    `Balance: ${formatMoneyDisplay(prevBalance)}`,
   ];
 
   if (roundMoney(todayPaid) > 0) {
