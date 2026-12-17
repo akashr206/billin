@@ -296,7 +296,7 @@ export function useLedgerMutations({
   const handleEditCustomer = useCallback(
     async (
       customerId: string,
-      updates: { name: string; phone: string | null }
+      updates: { name: string; phone: string | null; openingBalance?: number }
     ): Promise<CustomerMonthRow | null> => {
       const response = await fetch(`/api/customers/${customerId}`, {
         method: "PATCH",

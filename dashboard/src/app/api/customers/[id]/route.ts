@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSql, handleDbError } from "@/lib/db";
+import { roundMoney } from "@/lib/ledger-math.mjs";
 import { isValidUuid } from "@/lib/validation";
 
 export async function PATCH(
@@ -21,6 +22,7 @@ export async function PATCH(
   const record = (body ?? {}) as Record<string, unknown>;
   const hasName = "name" in record;
   const hasPhone = "phone" in record;
+  const hasOpeningBalance = "openingBalance" in record;
   const hasIsActive = "isActive" in record;
   const hasSortOrder = "sortOrder" in record;
 
@@ -48,6 +50,18 @@ export async function PATCH(
       ? record.isActive
       : null;
 
+  let nextOpeningBalance: number | null = null;
+  if (hasOpeningBalance) {
+    const parsedOpening = Number(record.openingBalance);
+    if (!Number.isFinite(parsedOpening)) {
+      return NextResponse.json(
+        { error: "Initial closing balance must be a valid number." },
+        { status: 400 }
+      );
+    }
+    nextOpeningBalance = roundMoney(parsedOpening);
+  }
+
   let nextSortOrder: number | null = null;
   if (hasSortOrder) {
     const parsedSort = Number(record.sortOrder);
@@ -69,6 +83,7 @@ export async function PATCH(
             WHEN ${hasPhone}::boolean THEN ${nextPhone}
             ELSE phone
           END,
+          opening_balance = COALESCE(${nextOpeningBalance}::numeric(12, 2), opening_balance),
           is_active = COALESCE(${nextIsActive}::boolean, is_active),
           sort_order = COALESCE(${nextSortOrder}::integer, sort_order),
           updated_at = NOW()

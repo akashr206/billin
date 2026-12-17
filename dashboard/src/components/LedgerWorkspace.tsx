@@ -489,7 +489,7 @@ export function LedgerWorkspace() {
 
   async function handleSaveInlineCustomer(
     customerId: string,
-    updates: { name: string; phone: string | null },
+    updates: { name: string; phone: string | null; openingBalance?: number },
     andSend: boolean
   ) {
     // Synchronously validate & open wa.me if mobile mode + sendAfterSave + today has activity

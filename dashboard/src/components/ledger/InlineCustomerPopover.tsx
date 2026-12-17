@@ -1,7 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 import type { CustomerMonthRow } from "@/lib/ledger-math.mjs";
+import { OpeningBalanceField } from "@/components/customers/OpeningBalanceField";
 
 interface InlineCustomerModalProps {
   customer: CustomerMonthRow | null;
@@ -9,7 +10,7 @@ interface InlineCustomerModalProps {
   onClose: () => void;
   onSaveCustomer: (
     customerId: string,
-    updates: { name: string; phone: string | null },
+    updates: { name: string; phone: string | null; openingBalance?: number },
     andSend: boolean
   ) => Promise<void>;
 }
@@ -44,12 +45,16 @@ function InlineCustomerForm({
   onClose: () => void;
   onSaveCustomer: (
     customerId: string,
-    updates: { name: string; phone: string | null },
+    updates: { name: string; phone: string | null; openingBalance?: number },
     andSend: boolean
   ) => Promise<void>;
 }) {
   const [name, setName] = useState(customer.name);
   const [phone, setPhone] = useState(customer.phone ?? "");
+  const [openingBalance, setOpeningBalance] = useState(
+    String(customer.openingBalance)
+  );
+  const balanceInputRef = useRef<HTMLInputElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -69,16 +74,30 @@ function InlineCustomerForm({
       return;
     }
 
+    const updates: {
+      name: string;
+      phone: string | null;
+      openingBalance?: number;
+    } = {
+      name: trimmedName,
+      phone: trimmedPhone || null,
+    };
+
+    if (!sendAfterSave) {
+      const parsedOpening = Number(
+        openingBalance.replace(/,/g, "").trim() || "0"
+      );
+      if (!Number.isFinite(parsedOpening)) {
+        setError("Initial closing balance must be a valid number.");
+        balanceInputRef.current?.focus();
+        return;
+      }
+      updates.openingBalance = parsedOpening;
+    }
+
     setSubmitting(true);
     try {
-      await onSaveCustomer(
-        customer.customerId,
-        {
-          name: trimmedName,
-          phone: trimmedPhone || null,
-        },
-        sendAfterSave
-      );
+      await onSaveCustomer(customer.customerId, updates, sendAfterSave);
       onClose();
     } catch (err) {
       setError(
@@ -157,6 +176,16 @@ function InlineCustomerForm({
               className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
             />
           </div>
+
+          {!sendAfterSave && (
+            <OpeningBalanceField
+              id="inline-customer-opening"
+              value={openingBalance}
+              onChange={setOpeningBalance}
+              isEdit
+              inputRef={balanceInputRef}
+            />
+          )}
 
           {error && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">

@@ -18,6 +18,7 @@ import { formatIsoDate, formatMoneyDisplay } from "@/lib/ledger-math.mjs";
 import { SlidingTabs } from "@/components/ui/SlidingTabs";
 import { BulkAddCustomersModal } from "./BulkAddCustomersModal";
 import { DashboardInsights, type DashboardSummary } from "./DashboardInsights";
+import { OpeningBalanceField } from "./OpeningBalanceField";
 
 interface CustomerSummary {
   customerId: string;
@@ -556,7 +557,9 @@ function CustomerEditorModal({
   const isEdit = Boolean(customer);
   const [name, setName] = useState(customer?.name ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
-  const [openingBalance, setOpeningBalance] = useState("0");
+  const [openingBalance, setOpeningBalance] = useState(
+    customer ? String(customer.openingBalance) : "0"
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -593,17 +596,13 @@ function CustomerEditorModal({
       phone: phone.trim() || null,
     };
 
-    if (!isEdit) {
-      const parsedOpening = Number(
-        openingBalance.replace(/,/g, "").trim() || "0"
-      );
-      if (!Number.isFinite(parsedOpening)) {
-        setError("Initial closing balance must be a valid number.");
-        balanceInputRef.current?.focus();
-        return;
-      }
-      payloadBody.openingBalance = parsedOpening;
+    const parsedOpening = Number(openingBalance.replace(/,/g, "").trim() || "0");
+    if (!Number.isFinite(parsedOpening)) {
+      setError("Initial closing balance must be a valid number.");
+      balanceInputRef.current?.focus();
+      return;
     }
+    payloadBody.openingBalance = parsedOpening;
 
     setSubmitting(true);
     try {
@@ -699,32 +698,13 @@ function CustomerEditorModal({
             />
           </div>
 
-          {!isEdit && (
-            <div className="space-y-1.5">
-              <label
-                htmlFor="editor-customer-opening"
-                className="block text-sm font-medium text-zinc-800"
-              >
-                Initial Closing Balance
-              </label>
-
-              <input
-                ref={balanceInputRef}
-                id="editor-customer-opening"
-                name="openingBalance"
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
-                value={openingBalance}
-                onChange={(e) => setOpeningBalance(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 font-mono text-base sm:text-sm text-zinc-900 focus-visible:outline-none focus-visible:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-600/30"
-              />
-
-              <p className="text-xs text-zinc-500">
-                Existing balance when adding this customer.
-              </p>
-            </div>
-          )}
+          <OpeningBalanceField
+            id="editor-customer-opening"
+            value={openingBalance}
+            onChange={setOpeningBalance}
+            isEdit={isEdit}
+            inputRef={balanceInputRef}
+          />
 
           {error && (
             <div
