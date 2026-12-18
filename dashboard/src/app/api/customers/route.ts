@@ -14,6 +14,8 @@ export async function GET(request: NextRequest) {
         c.id,
         c.name,
         c.phone,
+        c.whatsapp_group,
+        c.bill_target_type,
         c.opening_balance,
         c.sort_order,
         c.is_active,
@@ -47,6 +49,8 @@ export async function GET(request: NextRequest) {
         id: string;
         name: string;
         phone: string | null;
+        whatsapp_group: string | null;
+        bill_target_type: string;
         opening_balance: string | number;
         sort_order: number;
         is_active: boolean;
@@ -60,6 +64,8 @@ export async function GET(request: NextRequest) {
       customerId: row.id,
       name: row.name,
       phone: row.phone,
+      whatsappGroup: row.whatsapp_group,
+      billTargetType: row.bill_target_type === "group" ? "group" : "phone",
       openingBalance: Number(row.opening_balance),
       sortOrder: row.sort_order,
       isActive: row.is_active,
@@ -93,6 +99,13 @@ export async function POST(request: NextRequest) {
     typeof record.phone === "string" && record.phone.trim().length > 0
       ? record.phone.trim()
       : null;
+  const whatsappGroup =
+    typeof record.whatsappGroup === "string" &&
+    record.whatsappGroup.trim().length > 0
+      ? record.whatsappGroup.trim()
+      : null;
+  const billTargetType =
+    record.billTargetType === "group" ? "group" : "phone";
   const rawOpening = Number(record.openingBalance ?? 0);
 
   if (!name) {
@@ -113,18 +126,24 @@ export async function POST(request: NextRequest) {
   try {
     const sql = getSql();
     const rows = (await sql`
-      INSERT INTO customers (name, phone, opening_balance, sort_order)
+      INSERT INTO customers (
+        name, phone, whatsapp_group, bill_target_type, opening_balance, sort_order
+      )
       VALUES (
         ${name},
         ${phone},
+        ${whatsappGroup},
+        ${billTargetType},
         ${openingBalance}::numeric(12, 2),
         COALESCE((SELECT MAX(sort_order) + 1 FROM customers), 1)
       )
-      RETURNING id, name, phone, opening_balance, sort_order, is_active
+      RETURNING id, name, phone, whatsapp_group, bill_target_type, opening_balance, sort_order, is_active
     `) as Array<{
       id: string;
       name: string;
       phone: string | null;
+      whatsapp_group: string | null;
+      bill_target_type: string;
       opening_balance: string | number;
       sort_order: number;
       is_active: boolean;
@@ -137,6 +156,9 @@ export async function POST(request: NextRequest) {
           customerId: created.id,
           name: created.name,
           phone: created.phone,
+          whatsappGroup: created.whatsapp_group,
+          billTargetType:
+            created.bill_target_type === "group" ? "group" : "phone",
           openingBalance: Number(created.opening_balance),
           sortOrder: created.sort_order,
           isActive: created.is_active,

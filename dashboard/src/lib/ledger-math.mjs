@@ -138,6 +138,8 @@ export function computeCustomerMonthRow({
   customerId,
   name,
   phone = null,
+  whatsappGroup = null,
+  billTargetType = "phone",
   openingBalance = 0,
   prevMonthBalance = 0,
   daysInMonth,
@@ -179,6 +181,11 @@ export function computeCustomerMonthRow({
     customerId,
     name,
     phone,
+    whatsappGroup:
+      typeof whatsappGroup === "string" && whatsappGroup.trim()
+        ? whatsappGroup.trim()
+        : null,
+    billTargetType: billTargetType === "group" ? "group" : "phone",
     openingBalance: roundMoney(openingBalance),
     prevMonthBalance: roundMoney(prevMonthBalance),
     days,
@@ -318,4 +325,14 @@ export function serializeMonthCsv({
   lines.push(totalCols.join(","));
 
   return lines.join("\r\n");
+}
+
+/**
+ * Resolve the active WhatsApp billing target (phone number or group name) for a customer.
+ */
+export function getCustomerBillTarget(row) {
+  const type = row?.billTargetType === "group" ? "group" : "phone";
+  const raw = type === "group" ? row?.whatsappGroup : row?.phone;
+  const value = typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : null;
+  return { type, value };
 }

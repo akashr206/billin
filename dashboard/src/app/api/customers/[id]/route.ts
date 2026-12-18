@@ -22,6 +22,8 @@ export async function PATCH(
   const record = (body ?? {}) as Record<string, unknown>;
   const hasName = "name" in record;
   const hasPhone = "phone" in record;
+  const hasWhatsappGroup = "whatsappGroup" in record;
+  const hasBillTargetType = "billTargetType" in record;
   const hasOpeningBalance = "openingBalance" in record;
   const hasIsActive = "isActive" in record;
   const hasSortOrder = "sortOrder" in record;
@@ -43,6 +45,26 @@ export async function PATCH(
       typeof record.phone === "string" && record.phone.trim().length > 0
         ? record.phone.trim()
         : null;
+  }
+
+  let nextWhatsappGroup: string | null = null;
+  if (hasWhatsappGroup) {
+    nextWhatsappGroup =
+      typeof record.whatsappGroup === "string" &&
+      record.whatsappGroup.trim().length > 0
+        ? record.whatsappGroup.trim()
+        : null;
+  }
+
+  let nextBillTargetType: "phone" | "group" | null = null;
+  if (hasBillTargetType) {
+    if (record.billTargetType !== "phone" && record.billTargetType !== "group") {
+      return NextResponse.json(
+        { error: "billTargetType must be 'phone' or 'group'." },
+        { status: 400 }
+      );
+    }
+    nextBillTargetType = record.billTargetType;
   }
 
   const nextIsActive =
@@ -83,16 +105,24 @@ export async function PATCH(
             WHEN ${hasPhone}::boolean THEN ${nextPhone}
             ELSE phone
           END,
+          whatsapp_group = CASE
+            WHEN ${hasWhatsappGroup}::boolean THEN ${nextWhatsappGroup}
+            ELSE whatsapp_group
+          END,
+          bill_target_type = COALESCE(${nextBillTargetType}, bill_target_type),
           opening_balance = COALESCE(${nextOpeningBalance}::numeric(12, 2), opening_balance),
           is_active = COALESCE(${nextIsActive}::boolean, is_active),
           sort_order = COALESCE(${nextSortOrder}::integer, sort_order),
           updated_at = NOW()
       WHERE id = ${id}::uuid
-      RETURNING id, name, phone, opening_balance, sort_order, is_active, updated_at
+      RETURNING id, name, phone, whatsapp_group, bill_target_type,
+                opening_balance, sort_order, is_active, updated_at
     `) as Array<{
       id: string;
       name: string;
       phone: string | null;
+      whatsapp_group: string | null;
+      bill_target_type: string;
       opening_balance: string | number;
       sort_order: number;
       is_active: boolean;
@@ -112,6 +142,9 @@ export async function PATCH(
         customerId: updated.id,
         name: updated.name,
         phone: updated.phone,
+        whatsappGroup: updated.whatsapp_group,
+        billTargetType:
+          updated.bill_target_type === "group" ? "group" : "phone",
         openingBalance: Number(updated.opening_balance),
         sortOrder: updated.sort_order,
         isActive: updated.is_active,

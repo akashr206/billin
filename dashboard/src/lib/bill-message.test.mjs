@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  buildWaMeShareUrl,
   buildWaMeUrl,
   computeBillAmountsForDay,
   formatWhatsAppBillMessage,
@@ -66,5 +67,11 @@ test("normalizePhoneForWaMe and buildWaMeUrl handle local 10-digit and E.164 num
   assert.equal(
     url,
     "https://wa.me/919876543210?text=Amount%3A%20500%0ABalance%3A%201%2C200%0ATotal%3A%201%2C700"
+  );
+
+  const shareUrl = buildWaMeShareUrl("Amount: 500\nBalance: 1,200\nTotal: 1,700");
+  assert.equal(
+    shareUrl,
+    "https://wa.me/?text=Amount%3A%20500%0ABalance%3A%201%2C200%0ATotal%3A%201%2C700"
   );
 });

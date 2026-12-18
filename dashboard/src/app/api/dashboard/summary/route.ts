@@ -1,6 +1,10 @@
 import { connection, NextRequest, NextResponse } from "next/server";
 import { getSql, handleDbError } from "@/lib/db";
-import { formatIsoDate, roundMoney } from "@/lib/ledger-math.mjs";
+import {
+  formatIsoDate,
+  getCustomerBillTarget,
+  roundMoney,
+} from "@/lib/ledger-math.mjs";
 import { isValidIsoDate } from "@/lib/validation";
 
 const SHORT_MONTHS = [
@@ -71,6 +75,8 @@ export async function GET(request: NextRequest) {
             c.id,
             c.name,
             c.phone,
+            c.whatsapp_group,
+            c.bill_target_type,
             c.is_active,
             (
               c.opening_balance + COALESCE((
@@ -128,6 +134,8 @@ export async function GET(request: NextRequest) {
       id: string;
       name: string;
       phone: string | null;
+      whatsapp_group: string | null;
+      bill_target_type: string;
       is_active: boolean;
       current_balance: string | number;
     }>;
@@ -156,7 +164,12 @@ export async function GET(request: NextRequest) {
       }
 
       activeCount += 1;
-      if (!row.phone || !row.phone.trim()) {
+      const target = getCustomerBillTarget({
+        phone: row.phone,
+        whatsappGroup: row.whatsapp_group,
+        billTargetType: row.bill_target_type === "group" ? "group" : "phone",
+      });
+      if (!target.value) {
         missingPhoneCount += 1;
       }
 

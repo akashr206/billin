@@ -6,6 +6,7 @@ import {
   computeFullPayAmount,
   computeSheetTotals,
   formatIsoDate,
+  getCustomerBillTarget,
   getDaysInMonth,
   getMaxEditableDay,
   getPreviousMonthEndLabel,
@@ -28,6 +29,35 @@ test("getPreviousMonthEndLabel returns last day of previous month", () => {
   assert.equal(getPreviousMonthEndLabel(2026, 1), "Dec 31");
   assert.equal(getPreviousMonthEndLabel(2024, 3), "Feb 29");
   assert.equal(getPreviousMonthEndLabel(2025, 3), "Feb 28");
+});
+
+test("getCustomerBillTarget resolves phone or group destination cleanly", () => {
+  assert.deepEqual(
+    getCustomerBillTarget({
+      phone: " +91 98765 43210 ",
+      whatsappGroup: "Ramesh Group",
+      billTargetType: "phone",
+    }),
+    { type: "phone", value: "+91 98765 43210" }
+  );
+
+  assert.deepEqual(
+    getCustomerBillTarget({
+      phone: "+91 98765 43210",
+      whatsappGroup: "  Ramesh Daily Bills  ",
+      billTargetType: "group",
+    }),
+    { type: "group", value: "Ramesh Daily Bills" }
+  );
+
+  assert.deepEqual(
+    getCustomerBillTarget({
+      phone: "+91 98765 43210",
+      whatsappGroup: "   ",
+      billTargetType: "group",
+    }),
+    { type: "group", value: null }
+  );
 });
 
 test("computeCustomerMonthRow calculates daily running balances accurately", () => {

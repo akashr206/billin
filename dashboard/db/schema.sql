@@ -7,12 +7,19 @@ CREATE TABLE IF NOT EXISTS customers (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL CHECK (char_length(trim(name)) > 0),
   phone TEXT,
+  whatsapp_group TEXT,
+  bill_target_type TEXT NOT NULL DEFAULT 'phone' CHECK (bill_target_type IN ('phone', 'group')),
   opening_balance NUMERIC(12, 2) NOT NULL DEFAULT 0,
   sort_order INTEGER NOT NULL DEFAULT 0,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE customers
+  ADD COLUMN IF NOT EXISTS whatsapp_group TEXT,
+  ADD COLUMN IF NOT EXISTS bill_target_type TEXT NOT NULL DEFAULT 'phone'
+    CHECK (bill_target_type IN ('phone', 'group'));
 
 CREATE INDEX IF NOT EXISTS idx_customers_active_order
   ON customers (is_active, sort_order, name);
@@ -70,9 +77,16 @@ CREATE TABLE IF NOT EXISTS bill_dispatches (
   channel TEXT NOT NULL DEFAULT 'extension' CHECK (channel IN ('extension', 'wa_me')),
   status TEXT NOT NULL CHECK (status IN ('drafted', 'sent')),
   verified_phone TEXT,
+  target_type TEXT NOT NULL DEFAULT 'phone' CHECK (target_type IN ('phone', 'group')),
+  target_label TEXT,
   drafted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   sent_at TIMESTAMPTZ
 );
+
+ALTER TABLE bill_dispatches
+  ADD COLUMN IF NOT EXISTS target_type TEXT NOT NULL DEFAULT 'phone'
+    CHECK (target_type IN ('phone', 'group')),
+  ADD COLUMN IF NOT EXISTS target_label TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_bill_dispatches_date_customer
   ON bill_dispatches (bill_date, customer_id, drafted_at DESC);
@@ -86,6 +100,8 @@ RETURNS TABLE (
   customer_id UUID,
   name TEXT,
   phone TEXT,
+  whatsapp_group TEXT,
+  bill_target_type TEXT,
   opening_balance NUMERIC(12, 2),
   sort_order INTEGER,
   prev_month_balance NUMERIC(12, 2),
@@ -103,6 +119,8 @@ BEGIN
     c.id AS customer_id,
     c.name,
     c.phone,
+    c.whatsapp_group,
+    c.bill_target_type,
     c.opening_balance,
     c.sort_order,
     (

@@ -59,12 +59,18 @@ export async function POST(request: NextRequest) {
       await client.query(
         `
         INSERT INTO customers (
-          id, name, phone, opening_balance, sort_order, is_active, created_at, updated_at
+          id, name, phone, whatsapp_group, bill_target_type,
+          opening_balance, sort_order, is_active, created_at, updated_at
         )
         SELECT
           r.id,
           r.name,
           r.phone,
+          r.whatsapp_group,
+          CASE
+            WHEN r.bill_target_type = 'group' THEN 'group'
+            ELSE 'phone'
+          END,
           COALESCE(r.opening_balance, 0),
           COALESCE(r.sort_order, 0),
           COALESCE(r.is_active, TRUE),
@@ -74,6 +80,8 @@ export async function POST(request: NextRequest) {
           id UUID,
           name TEXT,
           phone TEXT,
+          whatsapp_group TEXT,
+          bill_target_type TEXT,
           opening_balance NUMERIC(12, 2),
           sort_order INTEGER,
           is_active BOOLEAN,
@@ -144,7 +152,8 @@ export async function POST(request: NextRequest) {
         `
         INSERT INTO bill_dispatches (
           id, customer_id, bill_date, prev_balance, today_amount, today_paid,
-          total_balance, message_text, channel, status, verified_phone, drafted_at, sent_at
+          total_balance, message_text, channel, status, verified_phone,
+          target_type, target_label, drafted_at, sent_at
         )
         SELECT
           COALESCE(r.id, gen_random_uuid()),
@@ -158,6 +167,11 @@ export async function POST(request: NextRequest) {
           COALESCE(r.channel, 'extension'),
           COALESCE(r.status, 'drafted'),
           r.verified_phone,
+          CASE
+            WHEN r.target_type = 'group' THEN 'group'
+            ELSE 'phone'
+          END,
+          r.target_label,
           COALESCE(r.drafted_at, NOW()),
           r.sent_at
         FROM jsonb_to_recordset($1::jsonb) AS r(
@@ -172,6 +186,8 @@ export async function POST(request: NextRequest) {
           channel TEXT,
           status TEXT,
           verified_phone TEXT,
+          target_type TEXT,
+          target_label TEXT,
           drafted_at TIMESTAMPTZ,
           sent_at TIMESTAMPTZ
         )

@@ -70,7 +70,7 @@ function isHeaderRow(fields) {
 
   const looksLikePhoneOrBal =
     col1 === "" ||
-    /(phone|mobile|whatsapp|contact|number|bal|balance)/i.test(col1) ||
+    /(phone|mobile|whatsapp|group|contact|number|bal|balance)/i.test(col1) ||
     /(bal|balance|opening|closing|amount)/i.test(col2);
   return looksLikePhoneOrBal;
 }
@@ -95,7 +95,12 @@ function parseBalanceValue(raw) {
 /**
  * Parse pasted text (Excel TSV, CSV, pipe-delimited, or line-by-line) into structured customer rows.
  */
-export function parseBulkCustomersText(rawText, existingNames = []) {
+export function parseBulkCustomersText(
+  rawText,
+  existingNames = [],
+  targetType = "phone"
+) {
+  const billTargetType = targetType === "group" ? "group" : "phone";
   const existingSet = new Set(
     existingNames.map((n) => String(n).trim().toLowerCase()).filter(Boolean)
   );
@@ -117,30 +122,44 @@ export function parseBulkCustomersText(rawText, existingNames = []) {
     }
 
     const name = (fields[0] ?? "").trim();
-    const rawPhone = (fields[1] ?? "").trim();
+    const rawTarget = (fields[1] ?? "").trim();
     const rawBalance = fields[2] ?? "";
 
-    // If 2 columns: treat as Phone only when it matches phone format (7-15 digits, no currency/decimal signs);
-    // otherwise interpret column 2 as Closing Balance so "Alpha, 750" and "Beta, abc" behave predictably.
-    let phone = rawPhone || null;
+    let phone = null;
+    let whatsappGroup = null;
     let balanceInput = rawBalance;
-    if (fields.length === 2 && rawPhone) {
-      const digitCount = rawPhone.replace(/\D+/g, "").length;
-      const looksLikePhone =
-        /^\+?[\d\s()-]+$/.test(rawPhone) &&
-        digitCount >= 7 &&
-        digitCount <= 15 &&
-        !rawPhone.includes(".");
-      if (!looksLikePhone) {
-        phone = null;
-        balanceInput = rawPhone;
+
+    if (billTargetType === "group") {
+      whatsappGroup = rawTarget || null;
+      if (fields.length === 2 && rawTarget) {
+        const cleanedNum = rawTarget.replace(/[₹,\s]/g, "").replace(/^rs\.?/i, "");
+        if (/^[-+]?\d+(?:\.\d+)?$/.test(cleanedNum)) {
+          whatsappGroup = null;
+          balanceInput = rawTarget;
+        }
+      }
+    } else {
+      // If 2 columns: treat as Phone only when it matches phone format (7-15 digits, no currency/decimal signs);
+      // otherwise interpret column 2 as Closing Balance so "Alpha, 750" and "Beta, abc" behave predictably.
+      phone = rawTarget || null;
+      if (fields.length === 2 && rawTarget) {
+        const digitCount = rawTarget.replace(/\D+/g, "").length;
+        const looksLikePhone =
+          /^\+?[\d\s()-]+$/.test(rawTarget) &&
+          digitCount >= 7 &&
+          digitCount <= 15 &&
+          !rawTarget.includes(".");
+        if (!looksLikePhone) {
+          phone = null;
+          balanceInput = rawTarget;
+        }
       }
     }
 
     const parsedBal = parseBalanceValue(balanceInput);
     const phoneDigits = phone ? phone.replace(/\D+/g, "").length : 0;
     const phoneError =
-      phone && (phoneDigits < 7 || phoneDigits > 15)
+      billTargetType === "phone" && phone && (phoneDigits < 7 || phoneDigits > 15)
         ? `Invalid phone "${phone}"`
         : null;
 
@@ -162,6 +181,8 @@ export function parseBulkCustomersText(rawText, existingNames = []) {
       lineNumber: idx + 1,
       name,
       phone,
+      whatsappGroup,
+      billTargetType,
       openingBalance: parsedBal.ok ? parsedBal.value : 0,
       error,
       duplicateWarning: isDuplicateExisting

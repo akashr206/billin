@@ -70,3 +70,11 @@ export function buildWaMeUrl(rawPhone, message, defaultCountryCode = "91") {
   const digits = normalizePhoneForWaMe(rawPhone, defaultCountryCode);
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
+
+/**
+ * Build a WhatsApp share-picker URL without a fixed phone number,
+ * used on mobile when sending bills to a WhatsApp Group.
+ */
+export function buildWaMeShareUrl(message) {
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}

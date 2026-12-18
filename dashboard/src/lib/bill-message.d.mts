@@ -24,3 +24,5 @@ export function buildWaMeUrl(
   message: string,
   defaultCountryCode?: string
 ): string;
+
+export function buildWaMeShareUrl(message: string): string;

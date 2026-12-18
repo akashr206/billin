@@ -16,7 +16,8 @@ export async function GET() {
     const [rawCustomers, rawEntries, rawAuditLogs, rawDispatches] =
       await Promise.all([
         sql`
-          SELECT id, name, phone, opening_balance, sort_order, is_active, created_at, updated_at
+          SELECT id, name, phone, whatsapp_group, bill_target_type,
+                 opening_balance, sort_order, is_active, created_at, updated_at
           FROM customers
           ORDER BY sort_order ASC, created_at ASC
         `,
@@ -35,7 +36,8 @@ export async function GET() {
         sql`
           SELECT id, customer_id, to_char(bill_date, 'YYYY-MM-DD') AS bill_date,
                  prev_balance, today_amount, today_paid, total_balance,
-                 message_text, channel, status, verified_phone, drafted_at, sent_at
+                 message_text, channel, status, verified_phone, target_type, target_label,
+                 drafted_at, sent_at
           FROM bill_dispatches
           ORDER BY drafted_at ASC
         `,

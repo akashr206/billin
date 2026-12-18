@@ -15,6 +15,8 @@ interface DbDispatchRow {
   channel: "extension" | "wa_me";
   status: "drafted" | "sent";
   verified_phone: string | null;
+  target_type: "phone" | "group";
+  target_label: string | null;
   drafted_at: string;
   sent_at: string | null;
 }
@@ -32,6 +34,8 @@ function serializeDispatch(row: DbDispatchRow) {
     channel: row.channel,
     status: row.status,
     verifiedPhone: row.verified_phone,
+    targetType: row.target_type === "group" ? "group" : "phone",
+    targetLabel: row.target_label,
     draftedAt: row.drafted_at,
     sentAt: row.sent_at,
   };
@@ -63,6 +67,8 @@ export async function GET(request: NextRequest) {
         channel,
         status,
         verified_phone,
+        target_type,
+        target_label,
         drafted_at,
         sent_at
       FROM bill_dispatches
@@ -104,6 +110,11 @@ export async function POST(request: NextRequest) {
   const verifiedPhone =
     typeof record.verifiedPhone === "string" && record.verifiedPhone.trim()
       ? record.verifiedPhone.trim()
+      : null;
+  const targetType = record.targetType === "group" ? "group" : "phone";
+  const targetLabel =
+    typeof record.targetLabel === "string" && record.targetLabel.trim()
+      ? record.targetLabel.trim()
       : null;
 
   const prevBalance = Number(record.prevBalance ?? 0);
@@ -147,7 +158,8 @@ export async function POST(request: NextRequest) {
       ? await sql`
           INSERT INTO bill_dispatches (
             id, customer_id, bill_date, prev_balance, today_amount, today_paid,
-            total_balance, message_text, channel, status, verified_phone, sent_at
+            total_balance, message_text, channel, status, verified_phone,
+            target_type, target_label, sent_at
           )
           VALUES (
             ${providedId}::uuid,
@@ -161,6 +173,8 @@ export async function POST(request: NextRequest) {
             ${channel},
             ${status},
             ${verifiedPhone},
+            ${targetType},
+            ${targetLabel},
             ${status === "sent" ? new Date().toISOString() : null}
           )
           ON CONFLICT (id) DO UPDATE
@@ -169,16 +183,19 @@ export async function POST(request: NextRequest) {
                 ELSE EXCLUDED.status
               END,
               verified_phone = COALESCE(EXCLUDED.verified_phone, bill_dispatches.verified_phone),
+              target_label = COALESCE(EXCLUDED.target_label, bill_dispatches.target_label),
               sent_at = COALESCE(bill_dispatches.sent_at, EXCLUDED.sent_at)
           RETURNING
             id, customer_id, to_char(bill_date, 'YYYY-MM-DD') AS bill_date,
             prev_balance, today_amount, today_paid, total_balance,
-            message_text, channel, status, verified_phone, drafted_at, sent_at
+            message_text, channel, status, verified_phone, target_type, target_label,
+            drafted_at, sent_at
         `
       : await sql`
           INSERT INTO bill_dispatches (
             customer_id, bill_date, prev_balance, today_amount, today_paid,
-            total_balance, message_text, channel, status, verified_phone, sent_at
+            total_balance, message_text, channel, status, verified_phone,
+            target_type, target_label, sent_at
           )
           VALUES (
             ${customerId}::uuid,
@@ -191,12 +208,15 @@ export async function POST(request: NextRequest) {
             ${channel},
             ${status},
             ${verifiedPhone},
+            ${targetType},
+            ${targetLabel},
             ${status === "sent" ? new Date().toISOString() : null}
           )
           RETURNING
             id, customer_id, to_char(bill_date, 'YYYY-MM-DD') AS bill_date,
             prev_balance, today_amount, today_paid, total_balance,
-            message_text, channel, status, verified_phone, drafted_at, sent_at
+            message_text, channel, status, verified_phone, target_type, target_label,
+            drafted_at, sent_at
         `;
 
     const saved = (rawRows as DbDispatchRow[])[0];

@@ -12,10 +12,14 @@ export interface ComputedDayCell {
   balance: number;
 }
 
+export type BillTargetType = "phone" | "group";
+
 export interface CustomerMonthRow {
   customerId: string;
   name: string;
   phone: string | null;
+  whatsappGroup: string | null;
+  billTargetType: BillTargetType;
   openingBalance: number;
   prevMonthBalance: number;
   days: ComputedDayCell[];
@@ -72,11 +76,19 @@ export function computeCustomerMonthRow(input: {
   customerId: string;
   name: string;
   phone?: string | null;
+  whatsappGroup?: string | null;
+  billTargetType?: BillTargetType;
   openingBalance?: number;
   prevMonthBalance: number;
   daysInMonth: number;
   entries?: RawDayEntry[];
 }): CustomerMonthRow;
+
+export function getCustomerBillTarget(row: {
+  phone?: string | null;
+  whatsappGroup?: string | null;
+  billTargetType?: BillTargetType;
+}): { type: BillTargetType; value: string | null };
 
 export function computeSheetTotals(
   rows: CustomerMonthRow[],

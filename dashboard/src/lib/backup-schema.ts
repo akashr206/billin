@@ -4,6 +4,8 @@ export interface BackupCustomerRecord {
   id: string;
   name: string;
   phone: string | null;
+  whatsapp_group?: string | null;
+  bill_target_type?: string;
   opening_balance: string | number;
   sort_order: number;
   is_active: boolean;
@@ -46,6 +48,8 @@ export interface BackupDispatchRecord {
   channel: string;
   status: string;
   verified_phone: string | null;
+  target_type?: string;
+  target_label?: string | null;
   drafted_at: string;
   sent_at: string | null;
 }

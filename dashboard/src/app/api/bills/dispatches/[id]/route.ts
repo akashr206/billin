@@ -24,6 +24,10 @@ export async function PATCH(
     typeof record.verifiedPhone === "string" && record.verifiedPhone.trim()
       ? record.verifiedPhone.trim()
       : null;
+  const targetLabel =
+    typeof record.targetLabel === "string" && record.targetLabel.trim()
+      ? record.targetLabel.trim()
+      : null;
 
   try {
     const sql = getSql();
@@ -34,6 +38,7 @@ export async function PATCH(
             ELSE ${status}
           END,
           verified_phone = COALESCE(${verifiedPhone}, bill_dispatches.verified_phone),
+          target_label = COALESCE(${targetLabel}, bill_dispatches.target_label),
           sent_at = CASE
             WHEN ${status} = 'sent' THEN COALESCE(bill_dispatches.sent_at, NOW())
             ELSE bill_dispatches.sent_at
@@ -42,7 +47,8 @@ export async function PATCH(
       RETURNING
         id, customer_id, to_char(bill_date, 'YYYY-MM-DD') AS bill_date,
         prev_balance, today_amount, today_paid, total_balance,
-        message_text, channel, status, verified_phone, drafted_at, sent_at
+        message_text, channel, status, verified_phone, target_type, target_label,
+        drafted_at, sent_at
     `;
 
     const updated = (
@@ -58,6 +64,8 @@ export async function PATCH(
         channel: "extension" | "wa_me";
         status: "drafted" | "sent";
         verified_phone: string | null;
+        target_type: "phone" | "group";
+        target_label: string | null;
         drafted_at: string;
         sent_at: string | null;
       }>
@@ -83,6 +91,8 @@ export async function PATCH(
         channel: updated.channel,
         status: updated.status,
         verifiedPhone: updated.verified_phone,
+        targetType: updated.target_type === "group" ? "group" : "phone",
+        targetLabel: updated.target_label,
         draftedAt: updated.drafted_at,
         sentAt: updated.sent_at,
       },

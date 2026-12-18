@@ -14,6 +14,8 @@ interface DbMonthLedgerRow {
   customer_id: string;
   name: string;
   phone: string | null;
+  whatsapp_group: string | null;
+  bill_target_type: string | null;
   opening_balance: string | number;
   sort_order: number;
   prev_month_balance: string | number;
@@ -58,7 +60,8 @@ export async function GET(request: NextRequest) {
     const sql = getSql();
     const [rawDbRows, rawMetaRows, rawPrevCheckRows] = await Promise.all([
       sql`
-        SELECT customer_id, name, phone, opening_balance, sort_order, prev_month_balance, entries
+        SELECT customer_id, name, phone, whatsapp_group, bill_target_type,
+               opening_balance, sort_order, prev_month_balance, entries
         FROM get_month_ledger(${parsed.year}, ${parsed.month})
       `,
       sql`
@@ -90,6 +93,8 @@ export async function GET(request: NextRequest) {
         customerId: row.customer_id,
         name: row.name,
         phone: row.phone,
+        whatsappGroup: row.whatsapp_group,
+        billTargetType: row.bill_target_type === "group" ? "group" : "phone",
         openingBalance: Number(row.opening_balance),
         prevMonthBalance: Number(row.prev_month_balance),
         daysInMonth,

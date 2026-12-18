@@ -19,6 +19,8 @@ test("parseBulkCustomersText parses Excel TSV, CSV, and space-separated lines", 
     lineNumber: 2,
     name: "Ramesh General Store",
     phone: "9876543210",
+    whatsappGroup: null,
+    billTargetType: "phone",
     openingBalance: 1200,
     error: null,
     duplicateWarning: null,
@@ -28,6 +30,8 @@ test("parseBulkCustomersText parses Excel TSV, CSV, and space-separated lines", 
     lineNumber: 3,
     name: "Shree Mart, East",
     phone: "+91 99887 76655",
+    whatsappGroup: null,
+    billTargetType: "phone",
     openingBalance: 2450.5,
     error: null,
     duplicateWarning: null,
@@ -37,6 +41,8 @@ test("parseBulkCustomersText parses Excel TSV, CSV, and space-separated lines", 
     lineNumber: 4,
     name: "Kiran Traders",
     phone: null,
+    whatsappGroup: null,
+    billTargetType: "phone",
     openingBalance: 500,
     error: null,
     duplicateWarning: null,
@@ -62,4 +68,29 @@ test("parseBulkCustomersText handles 2-column name+balance and invalid balance e
   assert.equal(rows[0].error, null);
 
   assert.equal(rows[1].error, 'Invalid balance "abc"');
+});
+
+test("parseBulkCustomersText parses WhatsApp Group names when targetType is group", () => {
+  const input = [
+    "Name\tWhatsApp Group\tBalance",
+    "Ramesh General Store\tRamesh Daily Bills\t1200",
+    "Alpha Shop, 750",
+  ].join("\n");
+
+  const rows = parseBulkCustomersText(input, [], "group");
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], {
+    lineNumber: 2,
+    name: "Ramesh General Store",
+    phone: null,
+    whatsappGroup: "Ramesh Daily Bills",
+    billTargetType: "group",
+    openingBalance: 1200,
+    error: null,
+    duplicateWarning: null,
+  });
+  assert.equal(rows[1].whatsappGroup, null);
+  assert.equal(rows[1].billTargetType, "group");
+  assert.equal(rows[1].openingBalance, 750);
+  assert.equal(rows[1].error, null);
 });
