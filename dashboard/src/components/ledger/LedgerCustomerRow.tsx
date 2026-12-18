@@ -3,6 +3,7 @@
 import type { KeyboardEvent } from "react";
 import {
     formatMoneyDisplay,
+    getCustomerBillTarget,
     type CustomerMonthRow,
     type SheetTotals,
 } from "@/lib/ledger-math.mjs";
@@ -65,6 +66,7 @@ export function LedgerCustomerRow({
 }: LedgerCustomerRowProps) {
     const isSent = dispatch?.status === "sent";
     const isDrafted = dispatch?.status === "drafted";
+    const billTarget = getCustomerBillTarget(row);
 
     return (
         <tr className="group h-[46px] sm:h-[42px] hover:bg-zinc-50">
@@ -96,9 +98,22 @@ export function LedgerCustomerRow({
                                 <PencilIcon />
                             </button>
                         </div>
-                        {row.phone && (
-                            <div className="truncate font-mono text-[10px] sm:text-[11px] text-zinc-400">
-                                {row.phone}
+                        {billTarget.value && (
+                            <div className="truncate text-[10px] sm:text-[11px] text-zinc-400">
+                                {billTarget.type === "group" ? (
+                                    <span className="inline-flex items-center gap-1 font-sans text-zinc-500">
+                                        <span className="rounded bg-zinc-100 px-1 py-px text-[9px] font-medium uppercase tracking-wide text-zinc-600">
+                                            Group
+                                        </span>
+                                        <span className="truncate">
+                                            {billTarget.value}
+                                        </span>
+                                    </span>
+                                ) : (
+                                    <span className="font-mono">
+                                        {billTarget.value}
+                                    </span>
+                                )}
                             </div>
                         )}
                     </div>
@@ -148,17 +163,19 @@ export function LedgerCustomerRow({
                                 disabled={isDraftingBill}
                                 onClick={() => onSendBill(row)}
                                 title={
-                                    !row.phone
-                                        ? `Add WhatsApp number & send bill to ${row.name}`
+                                    !billTarget.value
+                                        ? `Add WhatsApp destination & send bill to ${row.name}`
                                         : isSent || isDrafted
                                           ? `Re-open WhatsApp bill for ${row.name}`
-                                          : `Draft WhatsApp bill for ${row.name}`
+                                          : billTarget.type === "group"
+                                            ? `Draft WhatsApp bill in group "${billTarget.value}"`
+                                            : `Draft WhatsApp bill for ${row.name}`
                                 }
                                 aria-label={`Send WhatsApp bill to ${row.name}`}
                                 className={`inline-flex h-8 w-8 sm:h-7 sm:w-7 items-center justify-center rounded-md transition ${
                                     isDraftingBill
                                         ? "bg-emerald-50 text-emerald-600"
-                                        : !row.phone
+                                        : !billTarget.value
                                           ? "text-zinc-400 hover:bg-amber-50 hover:text-amber-700"
                                           : isSent
                                             ? "text-emerald-600/70 hover:bg-emerald-50 hover:text-emerald-700"

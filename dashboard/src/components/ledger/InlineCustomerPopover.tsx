@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useRef, useState } from "react";
-import type { CustomerMonthRow } from "@/lib/ledger-math.mjs";
+import type { BillTargetType, CustomerMonthRow } from "@/lib/ledger-math.mjs";
+import { BillTargetFields } from "@/components/customers/BillTargetFields";
 import { OpeningBalanceField } from "@/components/customers/OpeningBalanceField";
 
 interface InlineCustomerModalProps {
@@ -10,7 +11,13 @@ interface InlineCustomerModalProps {
   onClose: () => void;
   onSaveCustomer: (
     customerId: string,
-    updates: { name: string; phone: string | null; openingBalance?: number },
+    updates: {
+      name: string;
+      phone: string | null;
+      whatsappGroup: string | null;
+      billTargetType: BillTargetType;
+      openingBalance?: number;
+    },
     andSend: boolean
   ) => Promise<void>;
 }
@@ -45,12 +52,24 @@ function InlineCustomerForm({
   onClose: () => void;
   onSaveCustomer: (
     customerId: string,
-    updates: { name: string; phone: string | null; openingBalance?: number },
+    updates: {
+      name: string;
+      phone: string | null;
+      whatsappGroup: string | null;
+      billTargetType: BillTargetType;
+      openingBalance?: number;
+    },
     andSend: boolean
   ) => Promise<void>;
 }) {
   const [name, setName] = useState(customer.name);
+  const [billTargetType, setBillTargetType] = useState<BillTargetType>(
+    customer.billTargetType === "group" ? "group" : "phone"
+  );
   const [phone, setPhone] = useState(customer.phone ?? "");
+  const [whatsappGroup, setWhatsappGroup] = useState(
+    customer.whatsappGroup ?? ""
+  );
   const [openingBalance, setOpeningBalance] = useState(
     String(customer.openingBalance)
   );
@@ -69,18 +88,30 @@ function InlineCustomerForm({
     }
 
     const trimmedPhone = phone.trim();
-    if (sendAfterSave && trimmedPhone.replace(/\D+/g, "").length < 7) {
-      setError("Enter a valid WhatsApp phone number (7 to 15 digits).");
-      return;
+    const trimmedGroup = whatsappGroup.trim();
+    if (sendAfterSave) {
+      if (billTargetType === "group") {
+        if (!trimmedGroup) {
+          setError("Enter the WhatsApp group name.");
+          return;
+        }
+      } else if (trimmedPhone.replace(/\D+/g, "").length < 7) {
+        setError("Enter a valid WhatsApp phone number (7 to 15 digits).");
+        return;
+      }
     }
 
     const updates: {
       name: string;
       phone: string | null;
+      whatsappGroup: string | null;
+      billTargetType: BillTargetType;
       openingBalance?: number;
     } = {
       name: trimmedName,
       phone: trimmedPhone || null,
+      whatsappGroup: trimmedGroup || null,
+      billTargetType,
     };
 
     if (!sendAfterSave) {
@@ -122,12 +153,12 @@ function InlineCustomerForm({
               id="inline-edit-customer-title"
               className="text-lg font-semibold text-zinc-900"
             >
-              {sendAfterSave ? "Add WhatsApp Number" : "Edit Customer"}
+              {sendAfterSave ? "Add WhatsApp Destination" : "Edit Customer"}
             </h2>
             <p className="mt-0.5 text-sm text-zinc-500">
               {sendAfterSave
-                ? `Save ${customer.name}'s phone number to prepare their bill.`
-                : "Update customer name and WhatsApp number."}
+                ? `Choose a phone number or WhatsApp group for ${customer.name}.`
+                : "Update customer name, WhatsApp destination, and initial balance."}
             </p>
           </div>
           <button
@@ -158,24 +189,17 @@ function InlineCustomerForm({
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="inline-customer-phone"
-              className="block text-sm font-medium text-zinc-800"
-            >
-              WhatsApp Phone {sendAfterSave ? "*" : "(optional)"}
-            </label>
-            <input
-              id="inline-customer-phone"
-              type="tel"
-              autoFocus={sendAfterSave}
-              required={sendAfterSave}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 98765 43210"
-              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-            />
-          </div>
+          <BillTargetFields
+            idPrefix="inline-customer"
+            targetType={billTargetType}
+            phone={phone}
+            whatsappGroup={whatsappGroup}
+            required={sendAfterSave}
+            autoFocusInput={sendAfterSave}
+            onTargetTypeChange={setBillTargetType}
+            onPhoneChange={setPhone}
+            onWhatsappGroupChange={setWhatsappGroup}
+          />
 
           {!sendAfterSave && (
             <OpeningBalanceField

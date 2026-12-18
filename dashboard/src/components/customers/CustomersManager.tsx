@@ -14,8 +14,14 @@ import {
   SignOut,
 } from "@phosphor-icons/react";
 import { signOutClient } from "@/lib/auth-client";
-import { formatIsoDate, formatMoneyDisplay } from "@/lib/ledger-math.mjs";
+import {
+  formatIsoDate,
+  formatMoneyDisplay,
+  getCustomerBillTarget,
+  type BillTargetType,
+} from "@/lib/ledger-math.mjs";
 import { SlidingTabs } from "@/components/ui/SlidingTabs";
+import { BillTargetFields } from "./BillTargetFields";
 import { BulkAddCustomersModal } from "./BulkAddCustomersModal";
 import { DashboardInsights, type DashboardSummary } from "./DashboardInsights";
 import { OpeningBalanceField } from "./OpeningBalanceField";
@@ -24,6 +30,8 @@ interface CustomerSummary {
   customerId: string;
   name: string;
   phone: string | null;
+  whatsappGroup: string | null;
+  billTargetType: BillTargetType;
   openingBalance: number;
   sortOrder: number;
   isActive: boolean;
@@ -159,7 +167,7 @@ export function CustomersManager() {
         archived += 1;
       } else {
         active += 1;
-        if (!c.phone || !c.phone.trim()) missingPhone += 1;
+        if (!getCustomerBillTarget(c).value) missingPhone += 1;
       }
     }
     return { active, missingPhone, archived };
@@ -169,14 +177,18 @@ export function CustomersManager() {
     const q = search.trim().toLowerCase();
     return customers.filter((c) => {
       if (tab === "active" && !c.isActive) return false;
-      if (tab === "missing_phone" && (!c.isActive || Boolean(c.phone?.trim()))) {
+      if (
+        tab === "missing_phone" &&
+        (!c.isActive || Boolean(getCustomerBillTarget(c).value))
+      ) {
         return false;
       }
       if (tab === "archived" && c.isActive) return false;
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
-        Boolean(c.phone?.toLowerCase().includes(q))
+        Boolean(c.phone?.toLowerCase().includes(q)) ||
+        Boolean(c.whatsappGroup?.toLowerCase().includes(q))
       );
     });
   }, [customers, search, tab]);
@@ -298,7 +310,7 @@ export function CustomersManager() {
                 { value: "active", label: "Active", badge: counts.active },
                 {
                   value: "missing_phone",
-                  label: "Missing Phone",
+                  label: "Missing Destination",
                   badge: counts.missingPhone,
                 },
                 {
@@ -353,7 +365,9 @@ export function CustomersManager() {
               <>
                 {/* Mobile card layout */}
                 <div className="divide-y divide-zinc-200 sm:hidden">
-                  {filteredCustomers.map((customer) => (
+                  {filteredCustomers.map((customer) => {
+                    const target = getCustomerBillTarget(customer);
+                    return (
                     <div
                       key={customer.customerId}
                       className="p-4 space-y-3"
@@ -363,14 +377,25 @@ export function CustomersManager() {
                           <div className="truncate text-base font-semibold text-zinc-900">
                             {customer.name}
                           </div>
-                          <div className="mt-1 font-mono text-sm">
-                            {customer.phone ? (
-                              <span className="text-zinc-600">
-                                {customer.phone}
-                              </span>
+                          <div className="mt-1 text-sm">
+                            {target.value ? (
+                              target.type === "group" ? (
+                                <span className="inline-flex items-center gap-1.5 text-zinc-700">
+                                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 ring-1 ring-emerald-200">
+                                    Group
+                                  </span>
+                                  <span className="truncate">
+                                    {target.value}
+                                  </span>
+                                </span>
+                              ) : (
+                                <span className="font-mono text-zinc-600">
+                                  {target.value}
+                                </span>
+                              )
                             ) : (
                               <span className="inline-block rounded-md bg-amber-50 px-2 py-0.5 font-sans text-xs font-medium text-amber-800 ring-1 ring-amber-200">
-                                Missing Phone
+                                Missing Destination
                               </span>
                             )}
                           </div>
@@ -419,7 +444,8 @@ export function CustomersManager() {
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Desktop table layout */}
@@ -428,14 +454,16 @@ export function CustomersManager() {
                     <thead>
                       <tr className="border-b border-zinc-200 bg-zinc-50 text-left text-xs font-semibold uppercase tracking-wide text-zinc-500">
                         <th className="px-5 py-3.5">Customer</th>
-                        <th className="px-5 py-3.5">WhatsApp Phone</th>
+                        <th className="px-5 py-3.5">WhatsApp Destination</th>
                         <th className="px-5 py-3.5 text-right">Current Bal</th>
                         <th className="px-5 py-3.5">Last Bill Sent</th>
                         <th className="px-5 py-3.5 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-200">
-                      {filteredCustomers.map((customer) => (
+                      {filteredCustomers.map((customer) => {
+                        const target = getCustomerBillTarget(customer);
+                        return (
                         <tr
                           key={customer.customerId}
                           className="transition-colors hover:bg-zinc-50/80"
@@ -443,11 +471,20 @@ export function CustomersManager() {
                           <td className="px-5 py-3.5 font-medium text-zinc-900">
                             {customer.name}
                           </td>
-                          <td className="px-5 py-3.5 font-mono text-sm">
-                            {customer.phone ? (
-                              <span className="text-zinc-700">
-                                {customer.phone}
-                              </span>
+                          <td className="px-5 py-3.5 text-sm">
+                            {target.value ? (
+                              target.type === "group" ? (
+                                <span className="inline-flex items-center gap-1.5 text-zinc-700">
+                                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 ring-1 ring-emerald-200">
+                                    Group
+                                  </span>
+                                  <span>{target.value}</span>
+                                </span>
+                              ) : (
+                                <span className="font-mono text-zinc-700">
+                                  {target.value}
+                                </span>
+                              )
                             ) : (
                               <span className="inline-block rounded-md bg-amber-50 px-2.5 py-0.5 font-sans text-xs font-medium text-amber-800 ring-1 ring-amber-200">
                                 Missing
@@ -513,7 +550,8 @@ export function CustomersManager() {
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -556,7 +594,13 @@ function CustomerEditorModal({
 }) {
   const isEdit = Boolean(customer);
   const [name, setName] = useState(customer?.name ?? "");
+  const [billTargetType, setBillTargetType] = useState<BillTargetType>(
+    customer?.billTargetType === "group" ? "group" : "phone"
+  );
   const [phone, setPhone] = useState(customer?.phone ?? "");
+  const [whatsappGroup, setWhatsappGroup] = useState(
+    customer?.whatsappGroup ?? ""
+  );
   const [openingBalance, setOpeningBalance] = useState(
     customer ? String(customer.openingBalance) : "0"
   );
@@ -590,10 +634,14 @@ function CustomerEditorModal({
     const payloadBody: {
       name: string;
       phone: string | null;
+      whatsappGroup: string | null;
+      billTargetType: BillTargetType;
       openingBalance?: number;
     } = {
       name: trimmedName,
       phone: phone.trim() || null,
+      whatsappGroup: whatsappGroup.trim() || null,
+      billTargetType,
     };
 
     const parsedOpening = Number(openingBalance.replace(/,/g, "").trim() || "0");
@@ -679,24 +727,15 @@ function CustomerEditorModal({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label
-              htmlFor="editor-customer-phone"
-              className="block text-sm font-medium text-zinc-800"
-            >
-              WhatsApp Phone
-            </label>
-            <input
-              id="editor-customer-phone"
-              name="phone"
-              type="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 98765 43210…"
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 font-mono text-base sm:text-sm text-zinc-900 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-600/30"
-            />
-          </div>
+          <BillTargetFields
+            idPrefix="editor-customer"
+            targetType={billTargetType}
+            phone={phone}
+            whatsappGroup={whatsappGroup}
+            onTargetTypeChange={setBillTargetType}
+            onPhoneChange={setPhone}
+            onWhatsappGroupChange={setWhatsappGroup}
+          />
 
           <OpeningBalanceField
             id="editor-customer-opening"

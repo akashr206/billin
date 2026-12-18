@@ -24,6 +24,7 @@ import {
   type CustomerMonthRow,
 } from "@/lib/ledger-math.mjs";
 import {
+  openWaMeGroupShareSync,
   openWaMeSync,
   resolveEffectiveChannel,
   useWhatsAppConfig,
@@ -489,22 +490,31 @@ export function LedgerWorkspace() {
 
   async function handleSaveInlineCustomer(
     customerId: string,
-    updates: { name: string; phone: string | null; openingBalance?: number },
+    updates: {
+      name: string;
+      phone: string | null;
+      whatsappGroup: string | null;
+      billTargetType: "phone" | "group";
+      openingBalance?: number;
+    },
     andSend: boolean
   ) {
     // Synchronously validate & open wa.me if mobile mode + sendAfterSave + today has activity
     const channel = resolveEffectiveChannel(deliveryMode);
+    const activeTarget =
+      updates.billTargetType === "group" ? updates.whatsappGroup : updates.phone;
     let openedMobileWindow = false;
-    if (andSend && channel === "wa_me" && updates.phone && billDay) {
+    if (andSend && channel === "wa_me" && activeTarget && billDay) {
       const existingRow = rows.find((r) => r.customerId === customerId);
       if (existingRow) {
         const amounts = computeBillAmountsForDay(existingRow, billDay);
         if (amounts.todayAmount > 0 || amounts.todayPaid > 0) {
-          openWaMeSync(
-            updates.phone,
-            formatWhatsAppBillMessage(amounts),
-            countryCode
-          );
+          const messageText = formatWhatsAppBillMessage(amounts);
+          if (updates.billTargetType === "group") {
+            openWaMeGroupShareSync(messageText);
+          } else {
+            openWaMeSync(activeTarget, messageText, countryCode);
+          }
           openedMobileWindow = true;
         }
       }

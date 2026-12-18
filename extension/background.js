@@ -99,7 +99,7 @@ async function sendToWhatsAppTab(tabId, payload) {
 
     await chrome.scripting.executeScript({
       target: { tabId },
-      files: ["phone-utils.js", "content.js"]
+      files: ["phone-utils.js", "group-utils.js", "content.js"]
     });
 
     return await chrome.tabs.sendMessage(tabId, payload);
@@ -142,12 +142,18 @@ async function getSentDispatches(dispatchIds) {
 }
 
 async function handlePrepareBill(request) {
+  const targetType = request.targetType === "group" ? "group" : "phone";
   const phone = typeof request.phone === "string" ? request.phone.trim() : "";
+  const groupName =
+    typeof request.groupName === "string" ? request.groupName.trim() : "";
   const message = typeof request.message === "string" ? request.message : "";
   const dispatchId =
     typeof request.dispatchId === "string" ? request.dispatchId.trim() : "";
 
-  if (!phone) {
+  if (targetType === "group" && !groupName) {
+    throw new Error("WhatsApp group name is required");
+  }
+  if (targetType === "phone" && !phone) {
     throw new Error("Phone number is required");
   }
   if (!message.trim()) {
@@ -164,7 +170,9 @@ async function handlePrepareBill(request) {
   try {
     return await sendToWhatsAppTab(tab.id, {
       type: "PREPARE_BILL",
+      targetType,
       phone,
+      groupName,
       message,
       dispatchId: dispatchId || undefined
     });
@@ -197,6 +205,8 @@ chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
   recordSentDispatch({
     dispatchId,
     phone: typeof request.phone === "string" ? request.phone : null,
+    targetLabel:
+      typeof request.targetLabel === "string" ? request.targetLabel : null,
     sentAt:
       typeof request.sentAt === "string"
         ? request.sentAt

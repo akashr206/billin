@@ -13,6 +13,8 @@
 
   const { parseTargetPhone, doesPhoneMatch, extractPhoneCandidates } =
     window.BillinPhoneUtils;
+  const { parseTargetGroup, doesGroupTitleMatch } =
+    window.BillinGroupUtils;
 
   function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
@@ -383,11 +385,11 @@
   function getCandidateRows(container) {
     if (!container) return [];
     const selectors = [
+      '[role="row"]',
+      '[role="listitem"]',
       'div[role="gridcell"][tabindex="0"]',
       '[data-testid="cell-frame-container"]',
-      '[data-testid="message-yourself-row"]',
-      '[role="listitem"]',
-      '[role="row"]'
+      '[data-testid="message-yourself-row"]'
     ];
     const seen = new Set();
     const rows = [];
@@ -397,14 +399,17 @@
         // Skip inner column layout cells (aria-colindex="1"/"2") inside a row
         if (el.hasAttribute("aria-colindex")) continue;
         const normalized =
-          el.closest('div[role="gridcell"][tabindex="0"]') ||
-          el.closest('[role="listitem"]') ||
           el.closest('[role="row"]') ||
+          el.closest('[role="listitem"]') ||
+          el.closest('div[role="gridcell"][tabindex="0"]') ||
           el;
-        if (!seen.has(normalized) && isVisible(normalized)) {
-          seen.add(normalized);
-          rows.push(normalized);
+        if (seen.has(normalized) || !isVisible(normalized)) continue;
+        // Never include both an outer row and an inner child wrapper as separate candidates
+        if (rows.some((existing) => existing.contains(normalized) || normalized.contains(existing))) {
+          continue;
         }
+        seen.add(normalized);
+        rows.push(normalized);
       }
     }
     return rows;
@@ -413,15 +418,24 @@
   function getRowTitleText(row) {
     const titleContainer = row.querySelector('[data-testid="cell-frame-title"]');
     if (titleContainer) {
-      const titleAttrs = Array.from(titleContainer.querySelectorAll("[title]"))
-        .map((n) => n.getAttribute("title") || "")
-        .join(" ");
-      return `${titleContainer.innerText || ""} ${titleAttrs}`.trim();
+      const parts = new Set();
+      const text = (titleContainer.innerText || "").trim();
+      if (text) parts.add(text);
+      for (const node of titleContainer.querySelectorAll("[title]")) {
+        const attr = (node.getAttribute("title") || "").trim();
+        if (attr) parts.add(attr);
+      }
+      return Array.from(parts).join("\n");
     }
 
     const firstTitle = row.querySelector("span[title]");
     if (firstTitle) {
-      return `${firstTitle.getAttribute("title") || ""} ${firstTitle.textContent || ""}`.trim();
+      const parts = new Set();
+      const attr = (firstTitle.getAttribute("title") || "").trim();
+      const text = (firstTitle.textContent || "").trim();
+      if (attr) parts.add(attr);
+      if (text) parts.add(text);
+      return Array.from(parts).join("\n");
     }
 
     return "";
@@ -774,6 +788,220 @@
     return verifiedFromDrawer;
   }
 
+  function looksLikeGroupRow(row) {
+    if (!row) return false;
+    if (
+      row.querySelector(
+        'span[data-icon="default-group"], span[data-icon*="group" i], [data-testid="default-group"]'
+      )
+    ) {
+      return true;
+    }
+    const subtitleEl = row.querySelector('[data-testid="last-msg-status"]');
+    const rowText = (row.innerText || "").toLowerCase();
+    return Boolean(subtitleEl && /you:|:\s/.test(rowText));
+  }
+
+  function selectBestGroupRow(rows, target) {
+    // WhatsApp Web virtualizes [role="row"] elements using translateY, so sort by visual top position
+    const orderedRows = [...rows].sort(
+      (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+    );
+
+    const exactMatches = [];
+    let inMessagesSection = false;
+
+    for (const row of orderedRows) {
+      const text = (row.innerText || "").trim();
+      if (!text) continue;
+
+      const isSectionHeader = !row.querySelector(
+        '[data-testid="cell-frame-title"], [data-testid="cell-frame-container"], [data-testid="message-yourself-row"]'
+      );
+
+      if (isSectionHeader) {
+        const headerLabel = text.toLowerCase();
+        if (headerLabel === "messages") {
+          inMessagesSection = true;
+          continue;
+        }
+        if (headerLabel === "chats" || headerLabel === "groups") {
+          inMessagesSection = false;
+          continue;
+        }
+        if (text.length < 30 && !/\d{5,}/.test(text)) {
+          continue;
+        }
+      }
+
+      if (inMessagesSection) {
+        continue;
+      }
+
+      const titleText = getRowTitleText(row);
+      if (titleText && doesGroupTitleMatch(titleText, target)) {
+        exactMatches.push(row);
+      }
+    }
+
+    if (exactMatches.length === 0) {
+      return null;
+    }
+
+    const groupMatches = exactMatches.filter(looksLikeGroupRow);
+    return groupMatches[0] || exactMatches[0];
+  }
+
+  async function searchGroupInSidebar(target) {
+    const searchInput = findSidebarSearchInput();
+    if (!searchInput) {
+      return { stage: "search-input-not-found", opened: false };
+    }
+
+    const paneSide =
+      document.querySelector("#pane-side") || document.querySelector("#side");
+    const initialSnapshot = paneSide ? paneSide.innerText.slice(0, 200) : "";
+    const previousSignature = getOpenChatSignature();
+
+    await setInputText(searchInput, target.raw);
+
+    await waitFor(
+      () => {
+        const rows = getCandidateRows(paneSide);
+        if (selectBestGroupRow(rows, target)) return true;
+        const current = paneSide ? paneSide.innerText : "";
+        if (!current) return false;
+        return current.slice(0, 200) !== initialSnapshot && rows.length === 0;
+      },
+      { timeoutMs: 4500 }
+    );
+
+    await sleep(300);
+    const matchedRow = selectBestGroupRow(getCandidateRows(paneSide), target);
+    if (!matchedRow) {
+      clearEditable(searchInput);
+      await sleep(150);
+      return { stage: "group-not-found", opened: false };
+    }
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = selectBestGroupRow(getCandidateRows(paneSide), target);
+      if (!row || !row.isConnected) {
+        await sleep(250);
+        continue;
+      }
+
+      const clickTarget = attempt === 1 ? row : resolveClickableTarget(row);
+      simulateClick(clickTarget);
+
+      const opened = await waitFor(
+        () => {
+          const header = findChatHeader();
+          const composer = findComposer();
+          if (!header && !composer) return false;
+
+          const currentSig = getOpenChatSignature();
+          if (!previousSignature || currentSig !== previousSignature) {
+            return true;
+          }
+
+          const titleEl = header
+            ? queryFirstVisible(
+                [
+                  '[data-testid="conversation-info-header-title"]',
+                  'span[title][dir="auto"]',
+                  "span[title]",
+                ],
+                header
+              )
+            : null;
+          const headerTitle =
+            titleEl?.getAttribute("title") ||
+            titleEl?.textContent ||
+            header?.innerText ||
+            "";
+          return doesGroupTitleMatch(headerTitle, target);
+        },
+        { timeoutMs: 2200 }
+      );
+
+      if (opened) {
+        clearEditable(searchInput);
+        await sleep(150);
+        return { stage: "opened", opened: true };
+      }
+
+      await sleep(250);
+    }
+
+    clearEditable(searchInput);
+    await sleep(150);
+    return { stage: "group-click-did-not-open", opened: false };
+  }
+
+  async function verifyOpenedGroup(target) {
+    const ready = await waitFor(() => findChatHeader() || findComposer(), {
+      timeoutMs: 7000
+    });
+    if (!ready) {
+      throw new Error("Could not open the WhatsApp group conversation.");
+    }
+
+    await sleep(200);
+    const header = findChatHeader();
+    const headerTitleAttrs = header
+      ? Array.from(header.querySelectorAll("[title]"))
+          .map((n) => (n.getAttribute("title") || "").trim())
+          .filter(Boolean)
+      : [];
+    const titleEl = header
+      ? queryFirstVisible(
+          [
+            '[data-testid="conversation-info-header-title"]',
+            'span[title][dir="auto"]',
+            "span[title]",
+          ],
+          header
+        )
+      : null;
+    const primaryHeaderTitle = (
+      titleEl?.getAttribute("title") ||
+      titleEl?.textContent ||
+      header?.innerText?.split("\n")[0] ||
+      ""
+    ).trim();
+    const allHeaderCandidates = [
+      primaryHeaderTitle,
+      header?.innerText || "",
+      ...headerTitleAttrs,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    if (!doesGroupTitleMatch(allHeaderCandidates, target)) {
+      throw new Error(
+        `Group verification failed: opened chat "${primaryHeaderTitle || "unknown"}" does not match "${target.raw}". Bill was not inserted.`
+      );
+    }
+
+    const headerTextLower = (header?.innerText || "").toLowerCase();
+    if (headerTextLower.includes("contact info")) {
+      throw new Error(
+        `"${target.raw}" opened a 1:1 contact instead of a WhatsApp Group. Bill was not inserted.`
+      );
+    }
+
+    const matchedTitle =
+      [primaryHeaderTitle, ...headerTitleAttrs].find((t) =>
+        doesGroupTitleMatch(t, target)
+      ) || target.raw;
+
+    return {
+      groupName: matchedTitle,
+      targetLabel: matchedTitle
+    };
+  }
+
   async function insertBillMessage(message) {
     const composer = await waitFor(() => findComposer(), { timeoutMs: 4000 });
 
@@ -816,7 +1044,7 @@
     return raw.replace(/[\s\u200B\uFEFF]+/g, "").length === 0;
   }
 
-  function watchForDraftSend(dispatchId, verifiedPhone) {
+  function watchForDraftSend(dispatchId, verifiedPhone, targetLabel = null) {
     if (typeof activeDraftCleanup === "function") {
       activeDraftCleanup();
       activeDraftCleanup = null;
@@ -856,6 +1084,7 @@
             type: "BILL_SENT_OBSERVED",
             dispatchId,
             phone: verifiedPhone,
+            targetLabel: targetLabel || verifiedPhone,
             sentAt: new Date().toISOString()
           },
           () => {
@@ -926,14 +1155,42 @@
     activeDraftCleanup = cleanup;
   }
 
-  async function prepareBill(rawPhone, message, dispatchId) {
-    const target = parseTargetPhone(rawPhone);
+  async function prepareBill(request) {
+    const targetType = request.targetType === "group" ? "group" : "phone";
+
+    if (targetType === "group") {
+      const targetGroup = parseTargetGroup(request.groupName);
+      await waitForWhatsAppReady();
+
+      dismissOverlays();
+      await sleep(100);
+
+      const result = await searchGroupInSidebar(targetGroup);
+      if (!result.opened) {
+        throw new Error(
+          `Could not find WhatsApp group "${targetGroup.raw}" (${result.stage}).`
+        );
+      }
+
+      const verification = await verifyOpenedGroup(targetGroup);
+      await insertBillMessage(request.message);
+      watchForDraftSend(request.dispatchId, null, verification.targetLabel);
+
+      return {
+        success: true,
+        targetType: "group",
+        verifiedGroup: verification.groupName,
+        contactName: verification.groupName
+      };
+    }
+
+    const target = parseTargetPhone(request.phone);
     await waitForWhatsAppReady();
 
     dismissOverlays();
     await sleep(100);
 
-    let result = await searchInNewChat(target);
+    const result = await searchInNewChat(target);
 
     if (!result.opened) {
       throw new Error(
@@ -942,11 +1199,16 @@
     }
 
     const verification = await verifyOpenedChat(target);
-    await insertBillMessage(message);
-    watchForDraftSend(dispatchId, verification.verifiedPhone);
+    await insertBillMessage(request.message);
+    watchForDraftSend(
+      request.dispatchId,
+      verification.verifiedPhone,
+      verification.verifiedPhone
+    );
 
     return {
       success: true,
+      targetType: "phone",
       verifiedPhone: verification.verifiedPhone,
       contactName: verification.contactName
     };
@@ -957,7 +1219,7 @@
       return;
     }
 
-    prepareBill(request.phone, request.message, request.dispatchId)
+    prepareBill(request)
       .then((result) => sendResponse(result))
       .catch((error) =>
         sendResponse({

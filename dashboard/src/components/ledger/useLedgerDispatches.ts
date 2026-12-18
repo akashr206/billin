@@ -6,11 +6,13 @@ import {
 import {
   formatDayHeader,
   formatIsoDate,
+  getCustomerBillTarget,
   type CustomerMonthRow,
 } from "@/lib/ledger-math.mjs";
 import type { PendingZeroBillConfirm } from "./ZeroBillConfirmModal";
 import {
   connectExtensionEvents,
+  openWaMeGroupShareSync,
   openWaMeSync,
   queryExtensionSentDispatches,
   resolveEffectiveChannel,
@@ -289,7 +291,8 @@ export function useLedgerDispatches({
         return;
       }
 
-      if (!row.phone || row.phone.trim().length === 0) {
+      const target = getCustomerBillTarget(row);
+      if (!target.value) {
         onRequestPhone(row);
         return;
       }
@@ -326,7 +329,11 @@ export function useLedgerDispatches({
         if (!options?.skipWindowOpen) {
           try {
             // Open wa.me synchronously inside click event so mobile browsers don't block it
-            openWaMeSync(row.phone, messageText, countryCode);
+            if (target.type === "group") {
+              openWaMeGroupShareSync(messageText);
+            } else {
+              openWaMeSync(target.value, messageText, countryCode);
+            }
           } catch (err) {
             setBillNotice({
               kind: "error",
@@ -337,6 +344,13 @@ export function useLedgerDispatches({
             });
             return;
           }
+        }
+
+        if (target.type === "group") {
+          setBillNotice({
+            kind: "success",
+            text: `Opened WhatsApp picker & copied bill for group "${target.value}". Select that group and tap Send.`,
+          });
         }
 
         const nowIso = new Date().toISOString();
@@ -351,7 +365,9 @@ export function useLedgerDispatches({
               messageText,
               channel: "wa_me",
               status: "drafted",
-              verifiedPhone: row.phone,
+              verifiedPhone: target.type === "phone" ? target.value : null,
+              targetType: target.type,
+              targetLabel: target.value,
               draftedAt: nowIso,
               sentAt: null,
             },
@@ -359,7 +375,10 @@ export function useLedgerDispatches({
           setPendingMobileConfirm({
             dispatchId,
             customerId: row.customerId,
-            customerName: row.name,
+            customerName:
+              target.type === "group"
+                ? `${row.name} (Group: ${target.value})`
+                : row.name,
           });
         }
 
@@ -375,7 +394,9 @@ export function useLedgerDispatches({
             messageText,
             channel: "wa_me",
             status: "drafted",
-            verifiedPhone: row.phone,
+            verifiedPhone: target.type === "phone" ? target.value : null,
+            targetType: target.type,
+            targetLabel: target.value,
           }),
         })
           .then(async (response) => {
@@ -421,6 +442,8 @@ export function useLedgerDispatches({
             messageText,
             channel: "extension",
             status: "drafted",
+            targetType: target.type,
+            targetLabel: target.value,
           }),
         });
         const dispatchPayload = (await dispatchResp.json()) as {
@@ -441,16 +464,23 @@ export function useLedgerDispatches({
 
         const extResult = await sendBillToExtension({
           extensionId: trimmedExtId,
+          targetType: target.type,
           phone: row.phone,
+          groupName: row.whatsappGroup,
           message: messageText,
           dispatchId: createdDispatch.id,
         });
 
         setBillNotice({
           kind: "success",
-          text: `Bill drafted in WhatsApp Web for ${
-            extResult.contactName || row.name
-          }. Verify and click Send in WhatsApp.`,
+          text:
+            target.type === "group"
+              ? `Bill drafted in WhatsApp Web group "${
+                  extResult.verifiedGroup || extResult.contactName || target.value
+                }". Verify and click Send in WhatsApp.`
+              : `Bill drafted in WhatsApp Web for ${
+                  extResult.contactName || row.name
+                }. Verify and click Send in WhatsApp.`,
         });
       } catch (err) {
         setBillNotice({

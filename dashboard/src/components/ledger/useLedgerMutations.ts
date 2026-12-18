@@ -220,6 +220,8 @@ export function useLedgerMutations({
               customerId: string;
               name: string;
               phone: string | null;
+              whatsappGroup?: string | null;
+              billTargetType?: "phone" | "group";
               openingBalance: number;
             };
           };
@@ -241,6 +243,9 @@ export function useLedgerMutations({
               customerId: created.customerId,
               name: created.name,
               phone: created.phone,
+              whatsappGroup: created.whatsappGroup ?? null,
+              billTargetType:
+                created.billTargetType === "group" ? "group" : "phone",
               openingBalance: created.openingBalance,
               prevMonthBalance: created.openingBalance,
               daysInMonth: prevDays,
@@ -283,6 +288,8 @@ export function useLedgerMutations({
       handleAddCustomer({
         name: target.name,
         phone: target.phone,
+        whatsappGroup: target.whatsappGroup,
+        billTargetType: target.billTargetType,
         openingBalance: target.openingBalance,
       });
     },
@@ -296,7 +303,13 @@ export function useLedgerMutations({
   const handleEditCustomer = useCallback(
     async (
       customerId: string,
-      updates: { name: string; phone: string | null; openingBalance?: number }
+      updates: {
+        name: string;
+        phone: string | null;
+        whatsappGroup?: string | null;
+        billTargetType?: "phone" | "group";
+        openingBalance?: number;
+      }
     ): Promise<CustomerMonthRow | null> => {
       const response = await fetch(`/api/customers/${customerId}`, {
         method: "PATCH",
@@ -309,6 +322,8 @@ export function useLedgerMutations({
           customerId: string;
           name: string;
           phone: string | null;
+          whatsappGroup?: string | null;
+          billTargetType?: "phone" | "group";
           openingBalance: number;
         };
       };
@@ -336,6 +351,9 @@ export function useLedgerMutations({
               customerId: row.customerId,
               name: updated.name,
               phone: updated.phone,
+              whatsappGroup: updated.whatsappGroup ?? null,
+              billTargetType:
+                updated.billTargetType === "group" ? "group" : "phone",
               openingBalance: updated.openingBalance,
               prevMonthBalance: nextPrevBal,
               daysInMonth: prevDays,

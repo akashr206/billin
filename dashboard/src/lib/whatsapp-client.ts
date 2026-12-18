@@ -1,14 +1,17 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { buildWaMeUrl } from "./bill-message.mjs";
+import { buildWaMeShareUrl, buildWaMeUrl } from "./bill-message.mjs";
+import type { BillTargetType } from "./ledger-math.mjs";
 
 export type DeliveryMode = "auto" | "extension" | "wa_me";
 
 export interface PrepareBillResponse {
     success?: boolean;
     error?: string;
+    targetType?: BillTargetType;
     verifiedPhone?: string;
+    verifiedGroup?: string;
     contactName?: string;
 }
 
@@ -196,13 +199,43 @@ export function openWaMeSync(
     return url;
 }
 
+export function openWaMeGroupShareSync(message: string): string {
+    try {
+        void window.navigator.clipboard?.writeText(message).catch(() => undefined);
+    } catch {
+        // Clipboard permission is optional; wa.me share URL still pre-fills text
+    }
+
+    const url = buildWaMeShareUrl(message);
+    const opened = window.open(url, "_blank", "noopener,noreferrer");
+    if (!opened) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+    }
+    return url;
+}
+
 export function sendBillToExtension(params: {
     extensionId: string;
-    phone: string;
+    targetType?: BillTargetType;
+    phone?: string | null;
+    groupName?: string | null;
     message: string;
     dispatchId?: string;
 }): Promise<PrepareBillResponse> {
-    const { extensionId, phone, message, dispatchId } = params;
+    const {
+        extensionId,
+        targetType = "phone",
+        phone,
+        groupName,
+        message,
+        dispatchId,
+    } = params;
     return new Promise((resolve, reject) => {
         const runtime = (window as WindowWithChrome).chrome?.runtime;
         if (!runtime || typeof runtime.sendMessage !== "function") {
@@ -216,7 +249,14 @@ export function sendBillToExtension(params: {
 
         runtime.sendMessage(
             extensionId,
-            { type: "PREPARE_BILL", phone, message, dispatchId },
+            {
+                type: "PREPARE_BILL",
+                targetType,
+                phone: phone ?? "",
+                groupName: groupName ?? "",
+                message,
+                dispatchId,
+            },
             (rawResponse) => {
                 const response = rawResponse as PrepareBillResponse | undefined;
                 if (runtime.lastError) {

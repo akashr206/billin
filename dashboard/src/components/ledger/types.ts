@@ -78,6 +78,8 @@ export interface BillDispatchRecord {
   channel: "extension" | "wa_me";
   status: "drafted" | "sent";
   verifiedPhone: string | null;
+  targetType?: "phone" | "group";
+  targetLabel?: string | null;
   draftedAt: string;
   sentAt: string | null;
 }

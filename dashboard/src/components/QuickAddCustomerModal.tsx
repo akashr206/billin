@@ -1,10 +1,14 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import type { BillTargetType } from "@/lib/ledger-math.mjs";
+import { BillTargetFields } from "@/components/customers/BillTargetFields";
 
 export interface NewCustomerInput {
   name: string;
   phone: string | null;
+  whatsappGroup: string | null;
+  billTargetType: BillTargetType;
   openingBalance: number;
 }
 
@@ -20,7 +24,10 @@ export function QuickAddCustomerModal({
   onSubmitCustomer,
 }: QuickAddCustomerModalProps) {
   const [name, setName] = useState("");
+  const [billTargetType, setBillTargetType] =
+    useState<BillTargetType>("phone");
   const [phone, setPhone] = useState("");
+  const [whatsappGroup, setWhatsappGroup] = useState("");
   const [openingBalance, setOpeningBalance] = useState("0");
   const [error, setError] = useState<string | null>(null);
 
@@ -45,11 +52,15 @@ export function QuickAddCustomerModal({
     onSubmitCustomer({
       name: trimmedName,
       phone: phone.trim() || null,
+      whatsappGroup: whatsappGroup.trim() || null,
+      billTargetType,
       openingBalance: parsedOpening,
     });
 
     setName("");
+    setBillTargetType("phone");
     setPhone("");
+    setWhatsappGroup("");
     setOpeningBalance("0");
     onClose();
   }
@@ -104,22 +115,15 @@ export function QuickAddCustomerModal({
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="customer-phone"
-              className="block text-sm font-medium text-zinc-800"
-            >
-              WhatsApp Phone (optional)
-            </label>
-            <input
-              id="customer-phone"
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+91 98765 43210"
-              className="mt-1.5 w-full rounded-lg border border-zinc-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-zinc-900 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-            />
-          </div>
+          <BillTargetFields
+            idPrefix="quick-add-customer"
+            targetType={billTargetType}
+            phone={phone}
+            whatsappGroup={whatsappGroup}
+            onTargetTypeChange={setBillTargetType}
+            onPhoneChange={setPhone}
+            onWhatsappGroupChange={setWhatsappGroup}
+          />
 
           <div>
             <label

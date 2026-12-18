@@ -248,11 +248,13 @@ export function DashboardInsights({
                 className="inline-flex items-center gap-1.5 font-medium text-amber-700 hover:text-amber-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600/40 rounded"
               >
                 <WarningCircle size={16} weight="fill" aria-hidden="true" />
-                <span>{summary.totals.missingPhoneCount} missing WhatsApp phone</span>
+                <span>
+                  {summary.totals.missingPhoneCount} missing WhatsApp destination
+                </span>
               </button>
             ) : (
               <span className="text-zinc-500">
-                All active numbers ready
+                All active destinations ready
                 {summary.totals.archivedCount > 0
                   ? ` · ${summary.totals.archivedCount} archived`
                   : ""}

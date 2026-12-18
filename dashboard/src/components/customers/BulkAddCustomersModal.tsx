@@ -10,7 +10,10 @@ import {
 } from "react";
 import { Plus, UploadSimple } from "@phosphor-icons/react";
 import { parseBulkCustomersText } from "@/lib/bulk-customers.mjs";
-import { formatMoneyDisplay } from "@/lib/ledger-math.mjs";
+import {
+  formatMoneyDisplay,
+  type BillTargetType,
+} from "@/lib/ledger-math.mjs";
 import { SlidingTabs } from "@/components/ui/SlidingTabs";
 
 interface BulkAddCustomersModalProps {
@@ -23,7 +26,7 @@ interface BulkAddCustomersModalProps {
 interface GridDraftRow {
   id: number;
   name: string;
-  phone: string;
+  destination: string;
   openingBalance: string;
 }
 
@@ -31,7 +34,7 @@ function makeEmptyGridRows(startId: number, count: number): GridDraftRow[] {
   return Array.from({ length: count }, (_, idx) => ({
     id: startId + idx,
     name: "",
-    phone: "",
+    destination: "",
     openingBalance: "",
   }));
 }
@@ -43,6 +46,7 @@ export function BulkAddCustomersModal({
   onSaved,
 }: BulkAddCustomersModalProps) {
   const [mode, setMode] = useState<"paste" | "grid">("paste");
+  const [targetType, setTargetType] = useState<BillTargetType>("phone");
   const [pasteText, setPasteText] = useState("");
   const [skipDuplicates, setSkipDuplicates] = useState(true);
   const [gridRows, setGridRows] = useState<GridDraftRow[]>(() =>
@@ -54,8 +58,8 @@ export function BulkAddCustomersModal({
   const [error, setError] = useState<string | null>(null);
 
   const parsedPasteRows = useMemo(
-    () => parseBulkCustomersText(pasteText, existingNames),
-    [pasteText, existingNames]
+    () => parseBulkCustomersText(pasteText, existingNames, targetType),
+    [pasteText, existingNames, targetType]
   );
 
   const existingNameSet = useMemo(
@@ -78,16 +82,18 @@ export function BulkAddCustomersModal({
     const valid: Array<{
       name: string;
       phone: string | null;
+      whatsappGroup: string | null;
+      billTargetType: BillTargetType;
       openingBalance: number;
     }> = [];
     const errors: string[] = [];
 
     gridRows.forEach((row, idx) => {
       const trimmedName = row.name.trim();
-      const trimmedPhone = row.phone.trim();
+      const trimmedDestination = row.destination.trim();
       const trimmedBal = row.openingBalance.trim();
 
-      if (!trimmedName && !trimmedPhone && !trimmedBal) return;
+      if (!trimmedName && !trimmedDestination && !trimmedBal) return;
 
       if (!trimmedName) {
         errors.push(`Row ${idx + 1}: Customer name is required.`);
@@ -102,13 +108,16 @@ export function BulkAddCustomersModal({
 
       valid.push({
         name: trimmedName,
-        phone: trimmedPhone || null,
+        phone: targetType === "phone" ? trimmedDestination || null : null,
+        whatsappGroup:
+          targetType === "group" ? trimmedDestination || null : null,
+        billTargetType: targetType,
         openingBalance: parsedBal,
       });
     });
 
     return { valid, errors };
-  }, [gridRows]);
+  }, [gridRows, targetType]);
 
   useEffect(() => {
     if (!open) return;
@@ -189,6 +198,8 @@ export function BulkAddCustomersModal({
     let payloadCustomers: Array<{
       name: string;
       phone: string | null;
+      whatsappGroup: string | null;
+      billTargetType: BillTargetType;
       openingBalance: number;
     }> = [];
 
@@ -200,6 +211,8 @@ export function BulkAddCustomersModal({
       payloadCustomers = readyPasteRows.map((r) => ({
         name: r.name,
         phone: r.phone,
+        whatsappGroup: r.whatsappGroup,
+        billTargetType: r.billTargetType,
         openingBalance: r.openingBalance,
       }));
     } else {
@@ -276,21 +289,36 @@ export function BulkAddCustomersModal({
           </button>
         </div>
 
-        {/* Mode Switcher */}
+        {/* Mode & Destination Type Switcher */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-50/70 px-5 sm:px-6 py-3">
-          <SlidingTabs
-            ariaLabel="Bulk customer entry mode"
-            size="sm"
-            value={mode}
-            onChange={(val) => {
-              setMode(val);
-              setError(null);
-            }}
-            options={[
-              { value: "paste", label: "Paste List / CSV" },
-              { value: "grid", label: "Quick Grid" },
-            ]}
-          />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SlidingTabs
+              ariaLabel="Bulk customer entry mode"
+              size="sm"
+              value={mode}
+              onChange={(val) => {
+                setMode(val);
+                setError(null);
+              }}
+              options={[
+                { value: "paste", label: "Paste List / CSV" },
+                { value: "grid", label: "Quick Grid" },
+              ]}
+            />
+            <SlidingTabs<BillTargetType>
+              ariaLabel="Bulk destination type"
+              size="sm"
+              value={targetType}
+              onChange={(val) => {
+                setTargetType(val);
+                setError(null);
+              }}
+              options={[
+                { value: "phone", label: "Phones" },
+                { value: "group", label: "Groups" },
+              ]}
+            />
+          </div>
 
           {mode === "paste" ? (
             <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100 focus-within:ring-2 focus-within:ring-emerald-600/40">
@@ -334,7 +362,9 @@ export function BulkAddCustomersModal({
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
                   placeholder={
-                    "Ramesh General Store, 9876543210, 1200\nShree Mart, 9988776655\nKiran Traders…"
+                    targetType === "group"
+                      ? "Ramesh General Store, Ramesh Daily Bills, 1200\nShree Mart, Shree Mart Bills\nKiran Traders…"
+                      : "Ramesh General Store, 9876543210, 1200\nShree Mart, 9988776655\nKiran Traders…"
                   }
                   className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 font-mono text-base sm:text-xs text-zinc-900 placeholder:text-zinc-400 focus-visible:outline-none focus-visible:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-600/30"
                 />
@@ -342,7 +372,9 @@ export function BulkAddCustomersModal({
                   <span>
                     Format:{" "}
                     <strong className="text-zinc-700">
-                      Name, Phone, Balance
+                      {targetType === "group"
+                        ? "Name, WhatsApp Group, Balance"
+                        : "Name, Phone, Balance"}
                     </strong>{" "}
                     (supports tabs from Excel, commas, or name-only lines).
                   </span>
@@ -374,7 +406,9 @@ export function BulkAddCustomersModal({
                         <tr className="border-b border-zinc-200 bg-zinc-50/70 text-left text-zinc-500">
                           <th className="px-3 py-2">#</th>
                           <th className="px-3 py-2">Name</th>
-                          <th className="px-3 py-2">Phone</th>
+                          <th className="px-3 py-2">
+                            {targetType === "group" ? "WhatsApp Group" : "Phone"}
+                          </th>
                           <th className="px-3 py-2 text-right">
                             Initial Bal
                           </th>
@@ -399,7 +433,9 @@ export function BulkAddCustomersModal({
                                 {row.name || "—"}
                               </td>
                               <td className="px-3 py-2 font-mono text-zinc-600">
-                                {row.phone ?? "—"}
+                                {(row.billTargetType === "group"
+                                  ? row.whatsappGroup
+                                  : row.phone) ?? "—"}
                               </td>
                               <td className="px-3 py-2 text-right font-mono tabular-nums text-zinc-800">
                                 {formatMoneyDisplay(row.openingBalance)}
@@ -437,7 +473,11 @@ export function BulkAddCustomersModal({
                   <tr className="border-b border-zinc-200 bg-zinc-50 text-left text-zinc-600">
                     <th className="w-10 px-2.5 py-2.5 text-center">#</th>
                     <th className="px-2.5 py-2.5">Customer Name *</th>
-                    <th className="px-2.5 py-2.5">WhatsApp Phone</th>
+                    <th className="px-2.5 py-2.5">
+                      {targetType === "group"
+                        ? "WhatsApp Group"
+                        : "WhatsApp Phone"}
+                    </th>
                     <th className="w-36 px-2.5 py-2.5 text-right">
                       Initial Bal
                     </th>
@@ -486,23 +526,33 @@ export function BulkAddCustomersModal({
                             ref={(el) => {
                               gridInputRefs.current[`${idx}:1`] = el;
                             }}
-                            type="tel"
-                            name={`grid-phone-${idx}`}
+                            type={targetType === "group" ? "text" : "tel"}
+                            name={`grid-destination-${idx}`}
                             autoComplete="off"
-                            aria-label={`Row ${idx + 1} WhatsApp phone`}
-                            value={row.phone}
+                            aria-label={`Row ${idx + 1} ${
+                              targetType === "group"
+                                ? "WhatsApp group"
+                                : "WhatsApp phone"
+                            }`}
+                            value={row.destination}
                             onChange={(e) =>
                               setGridRows((prev) =>
                                 prev.map((item) =>
                                   item.id === row.id
-                                    ? { ...item, phone: e.target.value }
+                                    ? { ...item, destination: e.target.value }
                                     : item
                                 )
                               )
                             }
                             onKeyDown={(e) => handleGridCellKeyDown(e, idx, 1)}
-                            placeholder="+91 98765 43210…"
-                            className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 font-mono text-base sm:text-xs text-zinc-900 focus-visible:outline-none focus-visible:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-600/30"
+                            placeholder={
+                              targetType === "group"
+                                ? "Exact group title…"
+                                : "+91 98765 43210…"
+                            }
+                            className={`w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-2 text-base sm:text-xs text-zinc-900 focus-visible:outline-none focus-visible:border-emerald-600 focus-visible:ring-2 focus-visible:ring-emerald-600/30 ${
+                              targetType === "phone" ? "font-mono" : ""
+                            }`}
                           />
                         </td>
                         <td className="px-1.5 py-1.5">
