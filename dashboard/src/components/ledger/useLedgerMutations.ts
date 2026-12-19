@@ -154,6 +154,8 @@ export function useLedgerMutations({
               customerId: row.customerId,
               name: row.name,
               phone: row.phone,
+              whatsappGroup: row.whatsappGroup,
+              billTargetType: row.billTargetType,
               openingBalance: row.openingBalance,
               prevMonthBalance: row.prevMonthBalance,
               daysInMonth,
