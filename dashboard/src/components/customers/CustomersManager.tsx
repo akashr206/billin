@@ -604,6 +604,7 @@ function CustomerEditorModal({
   const [openingBalance, setOpeningBalance] = useState(
     customer ? String(customer.openingBalance) : "0"
   );
+  const [unlockedInitial, setUnlockedInitial] = useState(!isEdit);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement | null>(null);
@@ -644,13 +645,17 @@ function CustomerEditorModal({
       billTargetType,
     };
 
-    const parsedOpening = Number(openingBalance.replace(/,/g, "").trim() || "0");
-    if (!Number.isFinite(parsedOpening)) {
-      setError("Initial closing balance must be a valid number.");
-      balanceInputRef.current?.focus();
-      return;
+    if (!isEdit || unlockedInitial) {
+      const parsedOpening = Number(
+        openingBalance.replace(/,/g, "").trim() || "0"
+      );
+      if (!Number.isFinite(parsedOpening)) {
+        setError("Initial closing balance must be a valid number.");
+        balanceInputRef.current?.focus();
+        return;
+      }
+      payloadBody.openingBalance = parsedOpening;
     }
-    payloadBody.openingBalance = parsedOpening;
 
     setSubmitting(true);
     try {
@@ -742,6 +747,11 @@ function CustomerEditorModal({
             value={openingBalance}
             onChange={setOpeningBalance}
             isEdit={isEdit}
+            unlocked={unlockedInitial}
+            onUnlock={() => {
+              setUnlockedInitial(true);
+              window.setTimeout(() => balanceInputRef.current?.focus(), 0);
+            }}
             inputRef={balanceInputRef}
           />
 

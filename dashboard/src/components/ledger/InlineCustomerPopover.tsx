@@ -73,6 +73,7 @@ function InlineCustomerForm({
   const [openingBalance, setOpeningBalance] = useState(
     String(customer.openingBalance)
   );
+  const [unlockedInitial, setUnlockedInitial] = useState(false);
   const balanceInputRef = useRef<HTMLInputElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +115,7 @@ function InlineCustomerForm({
       billTargetType,
     };
 
-    if (!sendAfterSave) {
+    if (!sendAfterSave && unlockedInitial) {
       const parsedOpening = Number(
         openingBalance.replace(/,/g, "").trim() || "0"
       );
@@ -207,6 +208,11 @@ function InlineCustomerForm({
               value={openingBalance}
               onChange={setOpeningBalance}
               isEdit
+              unlocked={unlockedInitial}
+              onUnlock={() => {
+                setUnlockedInitial(true);
+                window.setTimeout(() => balanceInputRef.current?.focus(), 0);
+              }}
               inputRef={balanceInputRef}
             />
           )}
